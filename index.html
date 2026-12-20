@@ -190,7 +190,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- 서버 통신 ----------
  * API_URL: Apps Script 웹앱 배포 주소(/exec로 끝남). 비워두면 이 브라우저에만 저장되는 미리보기 모드 */
-const API_URL='';
+const API_URL='https://script.google.com/macros/s/AKfycbx0dW-ldLJBwRvw8wCBtyBbb1Z81fK0fZ4v6SY8SnQZGm1ASD0r4Gu2k9J_mWo3uLbIjQ/exec';
 const GAS=!!API_URL||!!(window.google&&google.script&&google.script.run);
 function call(fn){const args=[].slice.call(arguments,2),pinArg=arguments[1];
   if(API_URL)return fetch(API_URL,{method:'POST',body:JSON.stringify({fn:fn,pin:pinArg,args:args})}) // text/plain → CORS 사전요청 없음
