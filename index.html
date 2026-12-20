@@ -104,6 +104,14 @@ li.picked .tx{background:var(--p)}
 #dock select,#dock input{border:0;border-radius:8px;min-height:42px;padding:0 8px;font-size:16px;background:var(--bg);color:var(--ink)}
 #dock button{border:0;border-radius:8px;min-height:42px;padding:0 14px;font-weight:800;background:var(--p);color:var(--ink)}
 #dock button.alt{background:transparent;border:1px solid currentColor;color:inherit}
+/* 되돌리기 토스트 */
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;z-index:8;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100% - 24px);font-size:15px}
+#toast.up{bottom:calc(120px + env(safe-area-inset-bottom))}
+#toast button{border:0;border-radius:8px;min-height:40px;padding:0 14px;font-weight:800;background:var(--p);color:var(--ink)}
+/* 새 항목 */
+.new{flex:none;font-size:11px;font-weight:800;color:#fff;background:var(--red);border-radius:6px;padding:1px 6px;letter-spacing:.02em}
+.chip .new{margin-left:6px}
+nav button.nw::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff6b7f;margin-left:5px;vertical-align:middle}
 /* PIN */
 #pin{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:9;padding:20px}
 #pin form{display:grid;gap:10px;width:min(320px,100%)}
@@ -164,6 +172,7 @@ li.picked .tx{background:var(--p)}
   </section>
 </div></main>
 
+<div id="toast" role="status"><span id="toast-msg"></span><button id="toast-undo">되돌리기</button></div>
 <div id="dock"><div class="wrap"><span class="msg" id="dock-msg"></span><span id="dock-btns"></span></div></div>
 <div id="pin"><form id="f-pin"><b>PIN을 입력하세요</b><input id="pin-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN"><button type="submit" class="btn">들어가기</button><span id="pin-msg" class="hint">PIN을 다 입력하면 자동으로 들어가요. 이 기기에서는 한 번만 입력하면 돼요.</span></form></div>
 
@@ -207,33 +216,52 @@ function call(fn){const args=[].slice.call(arguments,2),pinArg=arguments[1];
 }
 
 let pin=LS.get('memo-pin','');
-let items=new Map(),ver=0,pending=[],inflight=false,editing=null,dragging=null;
+let items=new Map(),ver=0,pending=LS.get('memo-pending',[]),inflight=false,inflightBatch=[],editing=null,dragging=null;
+// 저장 못 한 변경: 보내는 중인 것 + 대기 중인 것을 기기에 보관 → 앱을 닫아도 다음에 열 때 다시 전송 (put/del은 여러 번 보내도 결과 동일)
+function saveQ(){LS.set('memo-pending',inflightBatch.concat(pending))}
+// 새 항목 표시: 지난번 방문 때 없던 항목 중 '다른 기기'에서 추가한 것 (기기 시계 차이와 무관하게 id로 비교)
+const mine=new Set(LS.get('memo-mine',[]));
+const seenIds0=LS.get('memo-seen-ids',null);let seenIds=seenIds0?new Set(seenIds0):null; // null = 이 기기 첫 방문
+let loaded=false;
+function onLoaded(){if(loaded)return;loaded=true;if(!seenIds){seenIds=new Set(items.keys());markSeen()}}
+function markSeen(){if(loaded)LS.set('memo-seen-ids',[...items.keys()])}
+const isNew=x=>!!seenIds&&!x.done&&!seenIds.has(x.id)&&!mine.has(x.id);
 let tab='todo',week=weekStart(today()),selMode=false,picked=new Set(),clip=LS.get('memo-clip',null),wishSel=new Set();
 let dockDate=today(),dockWhen=LS.get('memo-when','저녁'),dockKey='';
 
 function flash(m){$('status').textContent=m}
 function applyLocal(ops){ops.forEach(o=>{if(o.op==='put')items.set(o.item.id,Object.assign({},items.get(o.item.id)||{},o.item));else items.delete(o.id)})}
-function send(ops){applyLocal(ops);pending.push.apply(pending,ops);safeRender();flush()}
+function send(ops){
+  ops.forEach(o=>{if(o.op==='put'&&o.item.tab&&!items.has(o.item.id))mine.add(o.item.id)});LS.set('memo-mine',[...mine].slice(-500));
+  applyLocal(ops);pending.push.apply(pending,ops);saveQ();safeRender();flush()}
 var put=function(item){send([{op:'put',item:item}])};
-function del(id){send([{op:'del',id:id}])}
+function del(id){delMany([id])}
+// 삭제 + 되돌리기: 지운 항목을 잠시 기억했다가 되돌리기 누르면 그대로 다시 저장
+let undoBuf=null,undoTimer=null;
+function delMany(ids){const snap=ids.map(id=>items.get(id)).filter(Boolean);if(!snap.length)return;
+  send(snap.map(x=>({op:'del',id:x.id})));undoBuf=snap;
+  $('toast-msg').textContent=(snap.length===1?'"'+snap[0].text+'" 삭제됨':snap.length+'개 삭제됨');
+  const t=$('toast');t.style.display='flex';t.classList.toggle('up',$('dock').style.display==='block');
+  clearTimeout(undoTimer);undoTimer=setTimeout(()=>{t.style.display='none';undoBuf=null},6000)}
+$('toast-undo').onclick=()=>{if(!undoBuf)return;send(undoBuf.map(x=>({op:'put',item:Object.assign({},x)})));undoBuf=null;$('toast').style.display='none';flash('되돌렸어요')};
 function flush(){
   if(inflight||!pending.length)return;
-  inflight=true;const batch=pending.splice(0);flash('저장 중…');
-  call('apply',pin,batch).then(r=>{inflight=false;ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));applyLocal(pending);flash('저장됨');safeRender();flush()})
-  .catch(e=>{inflight=false;pending=batch.concat(pending);handleErr(e);setTimeout(flush,3000)});
+  inflight=true;const batch=pending.splice(0);inflightBatch=batch;saveQ();flash('저장 중…');
+  call('apply',pin,batch).then(r=>{inflight=false;inflightBatch=[];saveQ();ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash('저장됨');safeRender();flush()})
+  .catch(e=>{inflight=false;inflightBatch=[];pending=batch.concat(pending);saveQ();handleErr(e);if(navigator.onLine===false)flash('오프라인 — 연결되면 자동 저장');setTimeout(flush,3000)});
 }
 function handleErr(e){if(String(e&&e.message||e).indexOf('PIN')>=0){askPin()}else flash('연결 실패, 다시 시도 중…')}
 function poll(){
   if(inflight||pending.length||document.hidden)return;
   call('getAll',pin,ver).then(r=>{if(r.unchanged){flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
-    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(handleErr);
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(handleErr);
 }
 function askPin(){if($('pin').style.display==='grid')return;$('pin').style.display='grid';$('pin-in').value='';$('pin-in').focus()}
 // PIN 확인: 서버에 실제로 조회해보고 맞으면 저장(이 기기에서 다음부터는 묻지 않음)
 let pinTry=0,pinTimer=null;
 function tryPin(v,explicit){if(!v)return;const my=++pinTry;$('pin-msg').textContent='확인 중…';
   call('getAll',v,0).then(r=>{if(my!==pinTry)return;pin=v;LS.set('memo-pin',pin);$('pin').style.display='none';$('pin-in').blur();
-    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));applyLocal(pending);flash('동기화됨');render();flush()})
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash('동기화됨');render();flush()})
   .catch(e=>{if(my!==pinTry)return;$('pin-msg').textContent=String(e&&e.message||e).indexOf('PIN')>=0?(explicit?'PIN이 맞지 않아요. 다시 입력해 주세요.':'PIN을 다 입력하면 자동으로 들어가요.'):'연결 실패. 잠시 후 다시 시도해 주세요.'})}
 $('f-pin').onsubmit=e=>{e.preventDefault();clearTimeout(pinTimer);tryPin($('pin-in').value.trim(),true)};
 $('pin-in').addEventListener('input',()=>{clearTimeout(pinTimer);const v=$('pin-in').value.trim();if(v.length>=4)pinTimer=setTimeout(()=>tryPin(v,false),500)});
@@ -242,7 +270,7 @@ function safeRender(){if(!editing&&!dragging)render()}
 /* ---------- 탭 ---------- */
 function setTab(t){if(['todo','meal','shop'].indexOf(t)<0)t='todo';tab=t;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===t)));
-  ['todo','meal','shop'].forEach(k=>$('p-'+k).hidden=k!==t);LS.set('memo-tab',t);renderDock()}
+  ['todo','meal','shop'].forEach(k=>$('p-'+k).hidden=k!==t);LS.set('memo-tab',t);renderDock();document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.t===t)b.classList.remove('nw')})}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 
 const list=t=>[...items.values()].filter(x=>x.tab===t);
@@ -250,7 +278,7 @@ const list=t=>[...items.values()].filter(x=>x.tab===t);
 /* ---------- 렌더 ---------- */
 function itemLi(x,o){o=o||{};
   const txt=editing===x.id?'<input class="ed" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="f'+Date.now()+'" value="'+esc(x.text)+'">':'<span class="tx" tabindex="0">'+esc(x.text)+'</span>';
-  return '<li class="it'+(x.done?' done':'')+(picked.has(x.id)?' picked':'')+'" data-id="'+esc(x.id)+'">'+(o.left||'')+txt+(o.right||'')+(o.noDel?'':'<button class="ic del" aria-label="삭제">×</button>')+'</li>'}
+  return '<li class="it'+(x.done?' done':'')+(picked.has(x.id)?' picked':'')+'" data-id="'+esc(x.id)+'">'+(o.left||'')+txt+(isNew(x)?'<span class="new">NEW</span>':'')+(o.right||'')+(o.noDel?'':'<button class="ic del" aria-label="삭제">×</button>')+'</li>'}
 
 function render(){
   // 할 일: 미완료는 ord(우선순위) 순, 완료는 아래에
@@ -274,7 +302,7 @@ function render(){
   const t=today(),last={};list('meal').forEach(x=>{const k=x.text.trim();if(x.date<=t&&(!last[k]||x.date>last[k]))last[k]=x.date});
   const ws=list('wish').sort((a,b)=>a.at-b.at);
   [...wishSel].forEach(id=>{if(!items.has(id))wishSel.delete(id)});
-  $('l-wish').innerHTML=ws.length?ws.map(x=>{const l=last[x.text.trim()];return '<span class="chip'+(wishSel.has(x.id)?' on':'')+'" data-wid="'+esc(x.id)+'"><button class="cb">'+esc(x.text)+(l?'<small>'+esc(l.slice(5).replace('-','/'))+'</small>':'')+'</button><button class="cx" aria-label="삭제">×</button></span>'}).join(''):'<span class="hint">아직 없어요</span>';
+  $('l-wish').innerHTML=ws.length?ws.map(x=>{const l=last[x.text.trim()];return '<span class="chip'+(wishSel.has(x.id)?' on':'')+'" data-wid="'+esc(x.id)+'"><button class="cb">'+esc(x.text)+(isNew(x)?'<span class="new">NEW</span>':'')+(l?'<small>'+esc(l.slice(5).replace('-','/'))+'</small>':'')+'</button><button class="cx" aria-label="삭제">×</button></span>'}).join(''):'<span class="hint">아직 없어요</span>';
   $('wish-n').textContent=ws.length?ws.length+'개':'';
 
   // 식단: 주 단위, 모든 기록 보존. 하루에 메뉴 목록 + 끼니는 드롭다운
@@ -291,6 +319,8 @@ function render(){
   $('l-meal').innerHTML=h;
   $('c-meal').textContent=(by[t]||[]).length||'';
 
+  const nw={todo:list('todo').some(isNew),meal:list('meal').some(isNew)||list('wish').some(isNew),shop:list('shop').some(isNew)};
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('nw',!!nw[b.dataset.t]&&b.dataset.t!==tab));
   renderDock();
   const ed=document.querySelector('li .ed,li .eq');if(ed&&document.activeElement!==ed){ed.focus();ed.setSelectionRange(ed.value.length,ed.value.length)}
 }
@@ -356,7 +386,7 @@ $('f-shop').onsubmit=e=>{e.preventDefault();const v=$('shop-text').value.trim();
 
 document.querySelectorAll('[data-clear]').forEach(b=>{const label=b.textContent;b.onclick=()=>{
   const done=list(b.dataset.clear).filter(x=>x.done);if(!done.length)return;
-  if(b.dataset.armed){delete b.dataset.armed;b.textContent=label;send(done.map(x=>({op:'del',id:x.id})))}
+  if(b.dataset.armed){delete b.dataset.armed;b.textContent=label;delMany(done.map(x=>x.id))}
   else{b.dataset.armed='1';b.textContent=done.length+'개 지울까요? 한 번 더 누르세요';setTimeout(()=>{delete b.dataset.armed;b.textContent=label},4000)}}});
 
 // 식단 주 이동
@@ -449,9 +479,12 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-setTab(LS.get('memo-tab','todo'));render();
-poll();setInterval(poll,4000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+applyLocal(pending);setTab(LS.get('memo-tab','todo'));render();
+if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
+addEventListener('online',flush);
+// 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
+addEventListener('pagehide',markSeen);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)markSeen();else poll()});
 })();
 </script>
 </body>
