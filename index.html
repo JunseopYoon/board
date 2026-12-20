@@ -247,16 +247,20 @@ function delMany(ids){const snap=ids.map(id=>items.get(id)).filter(Boolean);if(!
   clearTimeout(undoTimer);undoTimer=setTimeout(()=>{t.style.display='none';undoBuf=null},6000)}
 $('toast-undo').onclick=()=>{if(!undoBuf)return;send(undoBuf.map(x=>({op:'put',item:Object.assign({},x)})));undoBuf=null;$('toast').style.display='none';flash('되돌렸어요')};
 function flush(){
-  if(inflight||!pending.length)return;
+  if(inflight||!pending.length||pinOpen())return;const usedPin=pin;
   inflight=true;const batch=pending.splice(0);inflightBatch=batch;saveQ();flash('저장 중…');
   call('apply',pin,batch).then(r=>{inflight=false;inflightBatch=[];saveQ();ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash('저장됨');safeRender();flush()})
-  .catch(e=>{inflight=false;inflightBatch=[];pending=batch.concat(pending);saveQ();handleErr(e);if(navigator.onLine===false)flash('오프라인 — 연결되면 자동 저장');setTimeout(flush,3000)});
+  .catch(e=>{inflight=false;inflightBatch=[];pending=batch.concat(pending);saveQ();handleErr(e,usedPin);if(navigator.onLine===false)flash('오프라인 — 연결되면 자동 저장');setTimeout(flush,3000)});
 }
-function handleErr(e){if(String(e&&e.message||e).indexOf('PIN')>=0){askPin()}else flash('연결 실패, 다시 시도 중…')}
+// usedPin: 그 요청을 보낼 때 쓴 PIN. PIN을 넣기 전에 보낸 요청의 'PIN 틀림' 응답이 늦게 도착해도 무시
+function handleErr(e,usedPin){if(String(e&&e.message||e).indexOf('PIN')>=0){if(usedPin!==pin)return;askPin()}else flash('연결 실패, 다시 시도 중…')}
+const pinOpen=()=>$('pin').style.display==='grid';
+let pollBusy=false;
 function poll(){
-  if(inflight||pending.length||document.hidden)return;
-  call('getAll',pin,ver).then(r=>{if(r.unchanged){flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
-    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(handleErr);
+  if(inflight||pending.length||document.hidden||pinOpen()||pollBusy)return; // PIN 창이 떠 있거나 이전 조회가 아직 진행 중이면 건너뜀
+  const usedPin=pin;pollBusy=true;
+  call('getAll',pin,ver).then(r=>{pollBusy=false;if(usedPin!==pin)return;if(r.unchanged){flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(e=>{pollBusy=false;handleErr(e,usedPin)});
 }
 function askPin(){if($('pin').style.display==='grid')return;$('pin').style.display='grid';$('pin-in').value='';$('pin-in').focus()}
 // PIN 확인: 서버에 실제로 조회해보고 맞으면 저장(이 기기에서 다음부터는 묻지 않음)
