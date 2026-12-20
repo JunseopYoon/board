@@ -165,7 +165,7 @@ li.picked .tx{background:var(--p)}
 </div></main>
 
 <div id="dock"><div class="wrap"><span class="msg" id="dock-msg"></span><span id="dock-btns"></span></div></div>
-<div id="pin"><form id="f-pin"><b>PIN을 입력하세요</b><input id="pin-in" inputmode="numeric" autocomplete="off" aria-label="PIN"><button class="btn">들어가기</button></form></div>
+<div id="pin"><form id="f-pin"><b>PIN을 입력하세요</b><input id="pin-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN"><button type="submit" class="btn">들어가기</button><span id="pin-msg" class="hint">PIN을 다 입력하면 자동으로 들어가요. 이 기기에서는 한 번만 입력하면 돼요.</span></form></div>
 
 <script>
 (function(){
@@ -228,8 +228,15 @@ function poll(){
   call('getAll',pin,ver).then(r=>{if(r.unchanged){flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
     ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(handleErr);
 }
-function askPin(){$('pin').style.display='grid';$('pin-in').focus()}
-$('f-pin').onsubmit=e=>{e.preventDefault();pin=$('pin-in').value.trim();LS.set('memo-pin',pin);$('pin').style.display='none';ver=0;poll()};
+function askPin(){if($('pin').style.display==='grid')return;$('pin').style.display='grid';$('pin-in').value='';$('pin-in').focus()}
+// PIN 확인: 서버에 실제로 조회해보고 맞으면 저장(이 기기에서 다음부터는 묻지 않음)
+let pinTry=0,pinTimer=null;
+function tryPin(v,explicit){if(!v)return;const my=++pinTry;$('pin-msg').textContent='확인 중…';
+  call('getAll',v,0).then(r=>{if(my!==pinTry)return;pin=v;LS.set('memo-pin',pin);$('pin').style.display='none';$('pin-in').blur();
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));applyLocal(pending);flash('동기화됨');render();flush()})
+  .catch(e=>{if(my!==pinTry)return;$('pin-msg').textContent=String(e&&e.message||e).indexOf('PIN')>=0?(explicit?'PIN이 맞지 않아요. 다시 입력해 주세요.':'PIN을 다 입력하면 자동으로 들어가요.'):'연결 실패. 잠시 후 다시 시도해 주세요.'})}
+$('f-pin').onsubmit=e=>{e.preventDefault();clearTimeout(pinTimer);tryPin($('pin-in').value.trim(),true)};
+$('pin-in').addEventListener('input',()=>{clearTimeout(pinTimer);const v=$('pin-in').value.trim();if(v.length>=4)pinTimer=setTimeout(()=>tryPin(v,false),500)});
 function safeRender(){if(!editing&&!dragging)render()}
 
 /* ---------- 탭 ---------- */
