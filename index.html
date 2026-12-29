@@ -161,6 +161,8 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
 .xt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xp{flex:none;font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
 .xa{flex:none;font-weight:800;font-variant-numeric:tabular-nums}
+.xsp{display:block;font-size:12px;color:var(--mut);white-space:normal}
+#x-splitrow{display:grid;gap:4px}#x-splitrow[hidden]{display:none}
 #pv{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:10;padding:16px}
 #pv img{max-width:100%;max-height:calc(100vh - 90px);border-radius:8px}
 #pv button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;border:0;border-radius:8px;min-height:42px;padding:0 16px;font-weight:800;background:#fff;color:#000}
@@ -251,6 +253,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
       <h3 id="x-title">생활비 기록</h3>
       <input id="x-amt" name="xamt" inputmode="numeric" placeholder="금액 (원)" autocomplete="off" aria-label="금액">
       <div class="cats" id="x-catsel"></div>
+      <div id="x-splitrow" hidden><input id="x-split" name="xsplit" inputmode="numeric" placeholder="그중 생필품 금액 (선택)" autocomplete="off" aria-label="그중 생필품 금액"><span class="hint" id="x-splithint">휴지·세제처럼 식재료가 아닌 것만 합쳐서 적으면 나머지는 식재료로 저장돼요.</span></div>
       <label class="dp"><span id="x-date-t"></span><input type="date" id="x-date" aria-label="날짜"></label>
       <textarea id="x-memo" name="xmemo" rows="3" placeholder="세부 내역 (선택)&#10;예: 삼겹살 12,000 / 상추 2,000" autocomplete="off" aria-label="세부 내역"></textarea>
       <div class="phrow"><label class="mini phbtn">영수증 사진 첨부<input type="file" id="x-file" accept="image/*" hidden></label><span id="x-prev"></span></div>
@@ -561,7 +564,11 @@ const amtOf=x=>Number(String(x.amount||'').replace(/\D/g,''))||0;
 const ymAdd=(ym,n)=>{let y=+ym.slice(0,4),m=+ym.slice(5,7)+n;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return y+'-'+pad(m)};
 const daysIn=ym=>new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate();
 const man=n=>n>=10000?(Math.round(n/1000)/10)+'만':n?Math.round(n/1000)+'천':'0';
-let expMonth=today().slice(0,7),expEdit=null,expCat=CATS[0],expPhoto=null,apiOk=null;
+let expMonth=today().slice(0,7),expEdit=null,expSupId=null,expCat=CATS[0],expPhoto=null,apiOk=null;
+// 장보기 영수증의 생필품 분리: 저장하면 '장보기(식재료)' + '생필품' 두 건이 되고, 같은 날짜·같은 at(생성 시각)으로 짝을 이룸
+const SUP='생필품';
+const supOf=m=>m&&m.cat!==SUP?list('exp').find(y=>y.cat===SUP&&y.id!==m.id&&y.at===m.at&&y.date===m.date):null;
+const mainOf=sp=>list('exp').find(y=>y.cat!==SUP&&y.id!==sp.id&&y.at===sp.at&&y.date===sp.date);
 const photoCache=new Map();
 function checkApi(){if(!GAS)return Promise.resolve(apiOk=true);
   return call('info',pin).then(r=>{apiOk=(r.apiVer||0)>=2;render();return apiOk})
@@ -574,18 +581,24 @@ function renderExp(){
   $('x-tot').textContent=won(tot);
   const d=tot-prev;
   $('x-sub').textContent='지난달 '+won(prev)+(prev||tot?' · '+(d>=0?'+':'−')+won(Math.abs(d)):'')+(elapsed?' · 하루 평균 '+won(tot/elapsed):'');
-  $('x-cats').innerHTML=CATS.map(c=>{const v=mon.filter(x=>(x.cat||'장보기')===c).reduce((a,x)=>a+amtOf(x),0),p=tot?v/tot*100:0;
+  const supTot=mon.filter(x=>x.cat===SUP).reduce((a,x)=>a+amtOf(x),0);
+  $('x-cats').innerHTML=CATS.concat(supTot?[SUP]:[]).map(c=>{const v=mon.filter(x=>(x.cat||'장보기')===c).reduce((a,x)=>a+amtOf(x),0),p=tot?v/tot*100:0;
     return '<div class="cr"><span>'+c+'</span><span class="bar2"><i style="width:'+p.toFixed(1)+'%"></i></span><span class="cv">'+won(v)+(tot?' · '+Math.round(p)+'%':'')+'</span></div>'}).join('');
   const ms=[5,4,3,2,1,0].map(k=>ymAdd(expMonth,-k)),vals=ms.map(sum),mx=Math.max(1,...vals);
   $('x-hist').innerHTML=ms.map((ym,i)=>'<button class="hb'+(ym===expMonth?' cur':'')+'" data-ym="'+ym+'"><em>'+man(vals[i])+'</em><i style="height:'+Math.max(2,vals[i]/mx*80).toFixed(1)+'%"></i><span>'+(+ym.slice(5))+'월</span></button>').join('');
   const by={};mon.forEach(x=>{(by[x.date]=by[x.date]||[]).push(x)});
   const ds=Object.keys(by).sort().reverse();
   $('l-exp').innerHTML=ds.length?ds.map(dd=>'<div class="xday"><span>'+md(dd)+'</span><span>'+won(by[dd].reduce((a,x)=>a+amtOf(x),0))+'</span></div><ul>'+
-    by[dd].sort((a,b)=>b.at-a.at).map(x=>'<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc">'+esc(x.cat||'장보기')+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(uploading.has(x.id)?'<span class="xp">사진 올리는 중</span>':x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x))+'</span></li>').join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
+    by[dd].filter(x=>!(x.cat===SUP&&mainOf(x))).sort((a,b)=>b.at-a.at).map(x=>{const sp=supOf(x);
+      return '<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc">'+esc(x.cat||'장보기')+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+(sp?'<small class="xsp">식재료 '+won(amtOf(x))+' · 생필품 '+won(amtOf(sp))+'</small>':'')+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(uploading.has(x.id)?'<span class="xp">사진 올리는 중</span>':x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x)+(sp?amtOf(sp):0))+'</span></li>'}).join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
   $('exp-warn').hidden=apiOk!==false;
   $('c-exp').textContent='';
 }
-function setExpCat(c){expCat=c;$('x-catsel').innerHTML=CATS.map(k=>'<button type="button" class="qd'+(k===c?' on':'')+'" data-cat="'+k+'">'+k+'</button>').join('')}
+function setExpCat(c){expCat=c;$('x-catsel').innerHTML=CATS.map(k=>'<button type="button" class="qd'+(k===c?' on':'')+'" data-cat="'+k+'">'+k+'</button>').join('');
+  $('x-splitrow').hidden=c!=='장보기';splitHint()}
+const digits=el=>Number($(el).value.replace(/\D/g,''))||0;
+function splitHint(){const a=digits('x-amt'),sp=digits('x-split'),h=$('x-splithint');
+  h.textContent=!sp?'휴지·세제처럼 식재료가 아닌 것만 합쳐서 적으면 나머지는 식재료로 저장돼요.':a&&sp<a?'식재료 '+won(a-sp)+' · 생필품 '+won(sp)+'으로 나눠 저장돼요.':'생필품 금액은 총액보다 작아야 해요.'}
 function setExpDate(v){$('x-date').value=v;$('x-date-t').textContent=yy(v)+' ('+WD[parse(v).getDay()]+')'}
 function fmtAmt(){const v=$('x-amt').value.replace(/\D/g,'').replace(/^0+/,'');$('x-amt').value=v?Number(v).toLocaleString('ko-KR'):''}
 function loadPhoto(id){if(photoCache.has(id))return Promise.resolve(photoCache.get(id));
@@ -597,14 +610,15 @@ function renderPhotoPrev(){const p=expPhoto,box=$('x-prev');
   box.innerHTML=(src?'<img class="thumb" id="x-thumb" alt="영수증 미리보기">':'<span class="hint">사진 불러오는 중…</span>')+(st?' <span class="hint">'+st+'</span>':'')+' <button type="button" class="ghost" id="x-phdel">사진 빼기</button>';
   if(src)$('x-thumb').src=src;
   else loadPhoto(p.id).then(()=>{if(expPhoto===p)renderPhotoPrev()}).catch(()=>{if(expPhoto===p)box.innerHTML='<span class="hint">사진을 불러오지 못했어요</span> <button type="button" class="ghost" id="x-phdel">사진 빼기</button>'})}
-function openExp(id){const x=id?items.get(id):null;expEdit=x?id:null;
+function openExp(id){let x=id?items.get(id):null;if(x&&x.cat===SUP&&mainOf(x))x=mainOf(x);
+  const sp=supOf(x);expEdit=x?x.id:null;expSupId=sp?sp.id:null;
   $('x-title').textContent=x?'생활비 수정':'생활비 기록';
-  $('x-amt').value=x?amtOf(x).toLocaleString('ko-KR'):'';setExpCat(x&&x.cat||CATS[0]);
+  $('x-amt').value=x?(amtOf(x)+(sp?amtOf(sp):0)).toLocaleString('ko-KR'):'';$('x-split').value=sp?amtOf(sp).toLocaleString('ko-KR'):'';setExpCat(x&&x.cat||CATS[0]);
   setExpDate(x&&x.date||(expMonth===today().slice(0,7)?today():expMonth+'-01'));
   $('x-memo').value=x?x.text||'':'';expPhoto=x&&x.photo?{id:x.photo}:null;renderPhotoPrev();
   $('x-del').hidden=!x;$('x-msg').textContent='';$('x-save').disabled=false;
   $('f-exp').hidden=false;$('x-open').hidden=true;$('f-exp').scrollIntoView({block:'start',behavior:'smooth'});if(!x)$('x-amt').focus()}
-function closeExp(){$('f-exp').hidden=true;$('x-open').hidden=false;expEdit=null;expPhoto=null;$('x-file').value=''}
+function closeExp(){$('f-exp').hidden=true;$('x-open').hidden=false;expEdit=null;expSupId=null;expPhoto=null;$('x-file').value='';$('x-split').value=''}
 // 사진 크기: 긴 변 1280px, JPEG 품질 0.72 → 영수증 글씨는 읽히면서 업로드 용량은 이전(1600px/0.8)의 절반 안팎
 const PHOTO_MAX=1280,PHOTO_Q=0.72;
 // 업로드는 사진을 고르는 즉시 시작(백그라운드). 저장은 업로드를 기다리지 않고, 끝나면 사진 ID만 덧붙임
@@ -620,24 +634,32 @@ function compress(file){return new Promise((res,rej)=>{const url=URL.createObjec
   img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('IMG'))};img.src=url})}
 $('x-open').onclick=()=>openExp(null);
 $('x-cancel').onclick=closeExp;
-$('x-amt').addEventListener('input',fmtAmt);
+$('x-amt').addEventListener('input',()=>{fmtAmt();splitHint()});
+$('x-split').addEventListener('input',()=>{const v=$('x-split').value.replace(/\D/g,'').replace(/^0+/,'');$('x-split').value=v?Number(v).toLocaleString('ko-KR'):'';splitHint()});
 $('x-date').addEventListener('change',e=>setExpDate(e.target.value||today()));
 $('m-prev').onclick=()=>{expMonth=ymAdd(expMonth,-1);render()};
 $('m-next').onclick=()=>{expMonth=ymAdd(expMonth,1);render()};
 $('x-file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;$('x-msg').textContent='사진 준비 중…';
   compress(f).then(d=>{const p={data:d};expPhoto=p;$('x-msg').textContent='';if(apiOk!==false)startUpload(p);renderPhotoPrev()}).catch(()=>{$('x-msg').textContent='이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'})});
-$('x-del').onclick=()=>{if(expEdit)delMany([expEdit]);closeExp()};
+$('x-del').onclick=()=>{if(expEdit)delMany([expEdit,expSupId].filter(Boolean));closeExp()};
 $('f-exp').onsubmit=async e=>{e.preventDefault();
   const a=Number($('x-amt').value.replace(/\D/g,''));if(!a){$('x-msg').textContent='금액을 입력해 주세요.';$('x-amt').focus();return}
   if(apiOk===null)await checkApi();
   if(apiOk===false){$('x-msg').textContent='서버 업데이트(Code.gs 교체) 후 저장할 수 있어요.';return}
-  const prevX=expEdit?items.get(expEdit):null,entryId=expEdit||newId();
+  const sp=expCat==='장보기'?digits('x-split'):0;
+  if(sp&&sp>=a){$('x-msg').textContent='생필품 금액은 총액보다 작아야 해요.';$('x-split').focus();return}
+  const prevX=expEdit?items.get(expEdit):null,entryId=expEdit||newId(),at=prevX?prevX.at:Date.now(),date=$('x-date').value||today();
   const p=expPhoto&&!expPhoto.id?expPhoto:null; // 아직 업로드가 안 끝난 새 사진
-  put({id:entryId,tab:'exp',text:$('x-memo').value.trim(),amount:String(a),cat:expCat,date:$('x-date').value||today(),done:false,at:prevX?prevX.at:Date.now(),photo:p?(prevX&&prevX.photo||''):(expPhoto?expPhoto.id:'')});
-  if(p){uploading.add(entryId);
+  const photoVal=p?(prevX&&prevX.photo||''):(expPhoto?expPhoto.id:'');
+  put({id:entryId,tab:'exp',text:$('x-memo').value.trim(),amount:String(a-sp),cat:expCat,date:date,done:false,at:at,photo:photoVal});
+  let supId=null;
+  if(sp){supId=expSupId||newId();put({id:supId,tab:'exp',text:'',amount:String(sp),cat:SUP,date:date,done:false,at:at,photo:photoVal})}
+  else if(expSupId)send([{op:'del',id:expSupId}]); // 생필품 금액을 지우면 짝 항목도 삭제
+  const ids=[entryId].concat(supId?[supId]:[]);
+  if(p){ids.forEach(i=>uploading.add(i));
     (p.up&&!p.failed?p.up:startUpload(p)) // 실패했으면 한 번 더 시도
-      .then(id=>{uploading.delete(entryId);if(items.has(entryId))put({id:entryId,photo:id});else render();flash('영수증 사진 저장됨')})
-      .catch(()=>{uploading.delete(entryId);render();flash('영수증 사진을 올리지 못했어요. 항목을 눌러 다시 첨부해 주세요.')})}
+      .then(id=>{ids.forEach(i=>uploading.delete(i));const live=ids.filter(i=>items.has(i));if(live.length)send(live.map(i=>({op:'put',item:{id:i,photo:id}})));else render();flash('영수증 사진 저장됨')})
+      .catch(()=>{ids.forEach(i=>uploading.delete(i));render();flash('영수증 사진을 올리지 못했어요. 항목을 눌러 다시 첨부해 주세요.')})}
   expMonth=($('x-date').value||today()).slice(0,7);closeExp();render();flash(p?'저장됨 · 사진 올리는 중':'저장됨')};
 function showPhoto(id){$('pv').style.display='grid';$('pv-img').removeAttribute('src');
   (expPhoto&&expPhoto.data&&!id?Promise.resolve(expPhoto.data):loadPhoto(id)).then(d=>{$('pv-img').src=d}).catch(()=>{$('pv').style.display='none';flash('사진을 불러오지 못했어요')})}
