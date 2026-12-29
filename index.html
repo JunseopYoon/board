@@ -581,7 +581,7 @@ function renderExp(){
   const by={};mon.forEach(x=>{(by[x.date]=by[x.date]||[]).push(x)});
   const ds=Object.keys(by).sort().reverse();
   $('l-exp').innerHTML=ds.length?ds.map(dd=>'<div class="xday"><span>'+md(dd)+'</span><span>'+won(by[dd].reduce((a,x)=>a+amtOf(x),0))+'</span></div><ul>'+
-    by[dd].sort((a,b)=>b.at-a.at).map(x=>'<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc">'+esc(x.cat||'장보기')+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x))+'</span></li>').join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
+    by[dd].sort((a,b)=>b.at-a.at).map(x=>'<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc">'+esc(x.cat||'장보기')+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(uploading.has(x.id)?'<span class="xp">사진 올리는 중</span>':x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x))+'</span></li>').join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
   $('exp-warn').hidden=apiOk!==false;
   $('c-exp').textContent='';
 }
@@ -593,7 +593,8 @@ function loadPhoto(id){if(photoCache.has(id))return Promise.resolve(photoCache.g
 function renderPhotoPrev(){const p=expPhoto,box=$('x-prev');
   if(!p){box.innerHTML='';return}
   const src=p.data||photoCache.get(p.id);
-  box.innerHTML=(src?'<img class="thumb" id="x-thumb" alt="영수증 미리보기">':'<span class="hint">사진 불러오는 중…</span>')+' <button type="button" class="ghost" id="x-phdel">사진 빼기</button>';
+  const st=p.data?(p.id?'올리기 완료':p.failed?'올리기 실패 · 저장 때 다시 시도':p.up?'올리는 중…':''):'';
+  box.innerHTML=(src?'<img class="thumb" id="x-thumb" alt="영수증 미리보기">':'<span class="hint">사진 불러오는 중…</span>')+(st?' <span class="hint">'+st+'</span>':'')+' <button type="button" class="ghost" id="x-phdel">사진 빼기</button>';
   if(src)$('x-thumb').src=src;
   else loadPhoto(p.id).then(()=>{if(expPhoto===p)renderPhotoPrev()}).catch(()=>{if(expPhoto===p)box.innerHTML='<span class="hint">사진을 불러오지 못했어요</span> <button type="button" class="ghost" id="x-phdel">사진 빼기</button>'})}
 function openExp(id){const x=id?items.get(id):null;expEdit=x?id:null;
@@ -604,10 +605,18 @@ function openExp(id){const x=id?items.get(id):null;expEdit=x?id:null;
   $('x-del').hidden=!x;$('x-msg').textContent='';$('x-save').disabled=false;
   $('f-exp').hidden=false;$('x-open').hidden=true;$('f-exp').scrollIntoView({block:'start',behavior:'smooth'});if(!x)$('x-amt').focus()}
 function closeExp(){$('f-exp').hidden=true;$('x-open').hidden=false;expEdit=null;expPhoto=null;$('x-file').value=''}
+// 사진 크기: 긴 변 1280px, JPEG 품질 0.72 → 영수증 글씨는 읽히면서 업로드 용량은 이전(1600px/0.8)의 절반 안팎
+const PHOTO_MAX=1280,PHOTO_Q=0.72;
+// 업로드는 사진을 고르는 즉시 시작(백그라운드). 저장은 업로드를 기다리지 않고, 끝나면 사진 ID만 덧붙임
+const uploading=new Set(); // 사진 업로드 중인 식비 항목 id
+function startUpload(p){p.failed=false;
+  p.up=call('upload',pin,{data:p.data}).then(r=>{p.id=r.id;photoCache.set(r.id,p.data);return r.id});
+  p.up.catch(()=>{p.failed=true}).then(()=>{if(expPhoto===p)renderPhotoPrev()});
+  return p.up}
 function compress(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),img=new Image();
-  img.onload=()=>{const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  img.onload=()=>{const k=Math.min(1,PHOTO_MAX/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
     c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.8))};
+    URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',PHOTO_Q))};
   img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('IMG'))};img.src=url})}
 $('x-open').onclick=()=>openExp(null);
 $('x-cancel').onclick=closeExp;
@@ -616,19 +625,20 @@ $('x-date').addEventListener('change',e=>setExpDate(e.target.value||today()));
 $('m-prev').onclick=()=>{expMonth=ymAdd(expMonth,-1);render()};
 $('m-next').onclick=()=>{expMonth=ymAdd(expMonth,1);render()};
 $('x-file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;$('x-msg').textContent='사진 준비 중…';
-  compress(f).then(d=>{expPhoto={data:d};$('x-msg').textContent='';renderPhotoPrev()}).catch(()=>{$('x-msg').textContent='이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'})});
+  compress(f).then(d=>{const p={data:d};expPhoto=p;$('x-msg').textContent='';if(apiOk!==false)startUpload(p);renderPhotoPrev()}).catch(()=>{$('x-msg').textContent='이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'})});
 $('x-del').onclick=()=>{if(expEdit)delMany([expEdit]);closeExp()};
 $('f-exp').onsubmit=async e=>{e.preventDefault();
   const a=Number($('x-amt').value.replace(/\D/g,''));if(!a){$('x-msg').textContent='금액을 입력해 주세요.';$('x-amt').focus();return}
   if(apiOk===null)await checkApi();
   if(apiOk===false){$('x-msg').textContent='서버 업데이트(Code.gs 교체) 후 저장할 수 있어요.';return}
-  let photoId=expPhoto?expPhoto.id||'':'';
-  if(expPhoto&&!expPhoto.id){$('x-save').disabled=true;$('x-msg').textContent='사진 올리는 중…';
-    try{const r=await call('upload',pin,{data:expPhoto.data});photoId=r.id;photoCache.set(r.id,expPhoto.data)}
-    catch(err){$('x-save').disabled=false;$('x-msg').textContent='사진을 올리지 못했어요. 연결을 확인하고 다시 저장해 주세요. (사진을 빼면 사진 없이 저장돼요)';return}}
-  const prevX=expEdit?items.get(expEdit):null;
-  put({id:expEdit||newId(),tab:'exp',text:$('x-memo').value.trim(),amount:String(a),cat:expCat,date:$('x-date').value||today(),done:false,at:prevX?prevX.at:Date.now(),photo:photoId});
-  expMonth=($('x-date').value||today()).slice(0,7);closeExp();flash('식비 저장됨')};
+  const prevX=expEdit?items.get(expEdit):null,entryId=expEdit||newId();
+  const p=expPhoto&&!expPhoto.id?expPhoto:null; // 아직 업로드가 안 끝난 새 사진
+  put({id:entryId,tab:'exp',text:$('x-memo').value.trim(),amount:String(a),cat:expCat,date:$('x-date').value||today(),done:false,at:prevX?prevX.at:Date.now(),photo:p?(prevX&&prevX.photo||''):(expPhoto?expPhoto.id:'')});
+  if(p){uploading.add(entryId);
+    (p.up&&!p.failed?p.up:startUpload(p)) // 실패했으면 한 번 더 시도
+      .then(id=>{uploading.delete(entryId);if(items.has(entryId))put({id:entryId,photo:id});else render();flash('영수증 사진 저장됨')})
+      .catch(()=>{uploading.delete(entryId);render();flash('영수증 사진을 올리지 못했어요. 항목을 눌러 다시 첨부해 주세요.')})}
+  expMonth=($('x-date').value||today()).slice(0,7);closeExp();render();flash(p?'식비 저장됨 · 사진 올리는 중':'식비 저장됨')};
 function showPhoto(id){$('pv').style.display='grid';$('pv-img').removeAttribute('src');
   (expPhoto&&expPhoto.data&&!id?Promise.resolve(expPhoto.data):loadPhoto(id)).then(d=>{$('pv-img').src=d}).catch(()=>{$('pv').style.display='none';flash('사진을 불러오지 못했어요')})}
 $('pv-x').onclick=()=>{$('pv').style.display='none'};
