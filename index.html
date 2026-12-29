@@ -668,6 +668,13 @@ $('f-fun').onsubmit=e=>{e.preventDefault();const v=$('fun-text').value.trim();if
   put({id:newId(),tab:'fun',text:v,date:funDate,done:false,at:Date.now()});$('fun-text').value='';$('fun-text').focus()};
 
 /* ---------- 공통 클릭/편집 ---------- */
+// PC: 투명하게 겹친 날짜 입력칸은 크롬 등에서 달력 아이콘을 눌러야만 열림 → 칸 어디를 눌러도 달력을 열도록 showPicker 호출
+// (모바일은 원래대로 눌러서 열리므로 마우스 환경에서만)
+const finePointer=matchMedia('(pointer:fine)').matches;
+document.addEventListener('click',e=>{
+  const dpi=finePointer&&e.target.closest('.dp')&&e.target.closest('.dp').querySelector('input[type=date]');
+  if(dpi&&dpi.showPicker){try{dpi.showPicker()}catch(_){}}
+},true);
 document.addEventListener('click',e=>{
   const t=e.target;
   if(t.id==='d-copy')return doCopy();
