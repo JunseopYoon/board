@@ -191,7 +191,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
     <button role="tab" data-t="todo" aria-selected="true">할 일<b id="c-todo"></b></button>
     <button role="tab" data-t="meal" aria-selected="false">식단<b id="c-meal"></b></button>
     <button role="tab" data-t="shop" aria-selected="false">장보기<b id="c-shop"></b></button>
-    <button role="tab" data-t="exp" aria-selected="false">식비<b id="c-exp"></b></button>
+    <button role="tab" data-t="exp" aria-selected="false">생활비<b id="c-exp"></b></button>
     <button role="tab" data-t="fun" aria-selected="false">주말<b id="c-fun"></b></button>
   </nav>
 </div></header>
@@ -240,15 +240,15 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
 
   <section id="p-exp" hidden>
     <div class="mnav"><button class="ic" id="m-prev" aria-label="이전 달">◀</button><span class="lbl" id="m-lbl"></span><button class="ic" id="m-next" aria-label="다음 달">▶</button></div>
-    <div class="warn" id="exp-warn" hidden>식비 저장·영수증 사진은 서버 업데이트 후 쓸 수 있어요. Apps Script의 Code.gs를 새 버전으로 교체하고 다시 배포해 주세요.</div>
+    <div class="warn" id="exp-warn" hidden>생활비 저장·영수증 사진은 서버 업데이트 후 쓸 수 있어요. Apps Script의 Code.gs를 새 버전으로 교체하고 다시 배포해 주세요.</div>
     <div class="card">
       <div class="tot"><b id="x-tot">0원</b><small id="x-sub"></small></div>
       <div id="x-cats"></div>
       <div class="hist" id="x-hist"></div>
     </div>
-    <button class="btn wide" id="x-open">+ 식비 기록</button>
+    <button class="btn wide" id="x-open">+ 생활비 기록</button>
     <form id="f-exp" class="card xform" hidden autocomplete="off">
-      <h3 id="x-title">식비 기록</h3>
+      <h3 id="x-title">생활비 기록</h3>
       <input id="x-amt" name="xamt" inputmode="numeric" placeholder="금액 (원)" autocomplete="off" aria-label="금액">
       <div class="cats" id="x-catsel"></div>
       <label class="dp"><span id="x-date-t"></span><input type="date" id="x-date" aria-label="날짜"></label>
@@ -554,7 +554,7 @@ $('f-wish').onsubmit=e=>{e.preventDefault();const v=$('wish-text').value.trim();
 $('wish').open=LS.get('memo-wish-open',true);
 $('wish').addEventListener('toggle',()=>LS.set('memo-wish-open',$('wish').open));
 
-/* ---------- 식비 ---------- */
+/* ---------- 생활비 (데이터 tab 값은 기존 그대로 'exp') ---------- */
 const CATS=['장보기','외식','배달','카페·간식'];
 const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
 const amtOf=x=>Number(String(x.amount||'').replace(/\D/g,''))||0;
@@ -598,7 +598,7 @@ function renderPhotoPrev(){const p=expPhoto,box=$('x-prev');
   if(src)$('x-thumb').src=src;
   else loadPhoto(p.id).then(()=>{if(expPhoto===p)renderPhotoPrev()}).catch(()=>{if(expPhoto===p)box.innerHTML='<span class="hint">사진을 불러오지 못했어요</span> <button type="button" class="ghost" id="x-phdel">사진 빼기</button>'})}
 function openExp(id){const x=id?items.get(id):null;expEdit=x?id:null;
-  $('x-title').textContent=x?'식비 수정':'식비 기록';
+  $('x-title').textContent=x?'생활비 수정':'생활비 기록';
   $('x-amt').value=x?amtOf(x).toLocaleString('ko-KR'):'';setExpCat(x&&x.cat||CATS[0]);
   setExpDate(x&&x.date||(expMonth===today().slice(0,7)?today():expMonth+'-01'));
   $('x-memo').value=x?x.text||'':'';expPhoto=x&&x.photo?{id:x.photo}:null;renderPhotoPrev();
@@ -638,7 +638,7 @@ $('f-exp').onsubmit=async e=>{e.preventDefault();
     (p.up&&!p.failed?p.up:startUpload(p)) // 실패했으면 한 번 더 시도
       .then(id=>{uploading.delete(entryId);if(items.has(entryId))put({id:entryId,photo:id});else render();flash('영수증 사진 저장됨')})
       .catch(()=>{uploading.delete(entryId);render();flash('영수증 사진을 올리지 못했어요. 항목을 눌러 다시 첨부해 주세요.')})}
-  expMonth=($('x-date').value||today()).slice(0,7);closeExp();render();flash(p?'식비 저장됨 · 사진 올리는 중':'식비 저장됨')};
+  expMonth=($('x-date').value||today()).slice(0,7);closeExp();render();flash(p?'저장됨 · 사진 올리는 중':'저장됨')};
 function showPhoto(id){$('pv').style.display='grid';$('pv-img').removeAttribute('src');
   (expPhoto&&expPhoto.data&&!id?Promise.resolve(expPhoto.data):loadPhoto(id)).then(d=>{$('pv-img').src=d}).catch(()=>{$('pv').style.display='none';flash('사진을 불러오지 못했어요')})}
 $('pv-x').onclick=()=>{$('pv').style.display='none'};
