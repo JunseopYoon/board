@@ -140,8 +140,17 @@ details.past{margin-top:18px}details.past summary{cursor:pointer;color:var(--mut
 .cr .cv{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
 .hist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end;height:110px;margin-top:14px}
 .hb{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px;font-size:12px;color:var(--mut);background:none;border:0;padding:0}
-.hb i{display:block;width:70%;max-width:34px;background:var(--line);border-radius:5px 5px 0 0;min-height:2px}
-.hb.cur i{background:var(--g)}.hb.cur{color:var(--ink);font-weight:800}
+.hb .stk{display:flex;flex-direction:column;justify-content:flex-end;width:70%;max-width:34px;min-height:2px;border-radius:5px 5px 0 0;overflow:hidden}
+.hb .stk i{display:block;width:100%}
+.hb .f{background:#9fb0d0}.hb .l{background:#d5dcea}
+.hb.cur .f{background:var(--g)}.hb.cur .l{background:#8ea6dd}.hb.cur{color:var(--ink);font-weight:800}
+.lg{display:flex;gap:12px;font-size:12px;color:var(--mut);margin-top:6px;justify-content:flex-end}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.cg{display:flex;justify-content:space-between;font-weight:800;font-size:14px;margin:10px 0 2px}
+.cg:first-child{margin-top:0}
+.cr .bar2 i.l{background:#8ea6dd}
+.xc.life{color:#5a6fa8;background:var(--bg);border:1px solid var(--line)}
+.cgl{flex-basis:100%;font-size:12px;font-weight:800;color:var(--mut);margin:4px 2px 0}
 .hb em{font-style:normal;font-size:11px;white-space:nowrap}
 .wide{width:100%;margin-top:12px}
 .xform{display:grid;gap:10px}
@@ -244,7 +253,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
     <div class="mnav"><button class="ic" id="m-prev" aria-label="이전 달">◀</button><span class="lbl" id="m-lbl"></span><button class="ic" id="m-next" aria-label="다음 달">▶</button></div>
     <div class="warn" id="exp-warn" hidden>생활비 저장·영수증 사진은 서버 업데이트 후 쓸 수 있어요. Apps Script의 Code.gs를 새 버전으로 교체하고 다시 배포해 주세요.</div>
     <div class="card">
-      <div class="tot"><b id="x-tot">0원</b><small id="x-sub"></small></div>
+      <div class="tot"><b id="x-tot">0원</b><small id="x-sub"></small><small id="x-sub2"></small></div>
       <div id="x-cats"></div>
       <div class="hist" id="x-hist"></div>
     </div>
@@ -558,7 +567,12 @@ $('wish').open=LS.get('memo-wish-open',true);
 $('wish').addEventListener('toggle',()=>LS.set('memo-wish-open',$('wish').open));
 
 /* ---------- 생활비 (데이터 tab 값은 기존 그대로 'exp') ---------- */
-const CATS=['장보기','외식','배달','카페·간식'];
+// 생활비 분류: 같이 쓰는 비용만. 식비(4) + 생활(5)
+const GROUPS=[{name:'식비',cats:['장보기','외식','배달','카페·간식']},{name:'생활',cats:['생필품','경조사비','의료·약','문화·여가','기타']}];
+const CATS=GROUPS[0].cats.concat(GROUPS[1].cats);
+const FOOD=new Set(GROUPS[0].cats);
+const catOf=x=>x.cat||'장보기';
+const isFood=x=>FOOD.has(catOf(x));
 const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
 const amtOf=x=>Number(String(x.amount||'').replace(/\D/g,''))||0;
 const ymAdd=(ym,n)=>{let y=+ym.slice(0,4),m=+ym.slice(5,7)+n;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return y+'-'+pad(m)};
@@ -576,25 +590,33 @@ function checkApi(){if(!GAS)return Promise.resolve(apiOk=true);
 function renderExp(){
   const all=list('exp'),sum=ym=>all.filter(x=>(x.date||'').slice(0,7)===ym).reduce((a,x)=>a+amtOf(x),0);
   const mon=all.filter(x=>(x.date||'').slice(0,7)===expMonth),tot=mon.reduce((a,x)=>a+amtOf(x),0),prev=sum(ymAdd(expMonth,-1));
+  const food=mon.filter(isFood).reduce((a,x)=>a+amtOf(x),0),life=tot-food;
   const cur=today().slice(0,7),elapsed=expMonth===cur?+today().slice(8):expMonth<cur?daysIn(expMonth):0;
   $('m-lbl').textContent=expMonth.slice(0,4)+'년 '+(+expMonth.slice(5))+'월';
   $('x-tot').textContent=won(tot);
   const d=tot-prev;
-  $('x-sub').textContent='지난달 '+won(prev)+(prev||tot?' · '+(d>=0?'+':'−')+won(Math.abs(d)):'')+(elapsed?' · 하루 평균 '+won(tot/elapsed):'');
-  const supTot=mon.filter(x=>x.cat===SUP).reduce((a,x)=>a+amtOf(x),0);
-  $('x-cats').innerHTML=CATS.concat(supTot?[SUP]:[]).map(c=>{const v=mon.filter(x=>(x.cat||'장보기')===c).reduce((a,x)=>a+amtOf(x),0),p=tot?v/tot*100:0;
-    return '<div class="cr"><span>'+c+'</span><span class="bar2"><i style="width:'+p.toFixed(1)+'%"></i></span><span class="cv">'+won(v)+(tot?' · '+Math.round(p)+'%':'')+'</span></div>'}).join('');
-  const ms=[5,4,3,2,1,0].map(k=>ymAdd(expMonth,-k)),vals=ms.map(sum),mx=Math.max(1,...vals);
-  $('x-hist').innerHTML=ms.map((ym,i)=>'<button class="hb'+(ym===expMonth?' cur':'')+'" data-ym="'+ym+'"><em>'+man(vals[i])+'</em><i style="height:'+Math.max(2,vals[i]/mx*80).toFixed(1)+'%"></i><span>'+(+ym.slice(5))+'월</span></button>').join('');
+  $('x-sub').textContent='식비 '+won(food)+' + 생활 '+won(life);
+  // 경조사비처럼 큰 금액이 하루 평균을 왜곡하지 않도록 평균은 식비 기준
+  $('x-sub2').textContent=(prev||tot?'지난달보다 '+(d>=0?'+':'−')+won(Math.abs(d)):'지난달 기록 없음')+(elapsed?' · 식비 하루 '+won(food/elapsed):'');
+  // 그룹별: 식비는 4개 항상, 생활은 쓴 항목만
+  $('x-cats').innerHTML=GROUPS.map((g,gi)=>{const gv=gi?life:food;
+    const rows=g.cats.map(c=>[c,mon.filter(x=>catOf(x)===c).reduce((a,x)=>a+amtOf(x),0)]).filter(r=>gi===0||r[1]>0);
+    return '<div class="cg"><span>'+g.name+'</span><span>'+won(gv)+'</span></div>'+(rows.length?rows.map(r=>{const p=tot?r[1]/tot*100:0;
+      return '<div class="cr"><span>'+r[0]+'</span><span class="bar2"><i'+(gi?' class="l"':'')+' style="width:'+p.toFixed(1)+'%"></i></span><span class="cv">'+won(r[1])+(tot?' · '+Math.round(p)+'%':'')+'</span></div>'}).join(''):'<div class="cr"><span class="cv">기록 없음</span></div>')}).join('');
+  // 6개월: 식비(아래)와 생활(위)을 쌓아서 → 경조사비가 큰 달에도 식비 추이가 보임
+  const ms=[5,4,3,2,1,0].map(k=>ymAdd(expMonth,-k));
+  const fs=ms.map(ym=>all.filter(x=>(x.date||'').slice(0,7)===ym&&isFood(x)).reduce((a,x)=>a+amtOf(x),0)),vals=ms.map(sum),mx=Math.max(1,...vals);
+  $('x-hist').innerHTML=ms.map((ym,i)=>'<button class="hb'+(ym===expMonth?' cur':'')+'" data-ym="'+ym+'" aria-label="'+(+ym.slice(5))+'월 식비 '+won(fs[i])+', 생활 '+won(vals[i]-fs[i])+'"><em>'+man(vals[i])+'</em><span class="stk" style="height:'+Math.max(2,vals[i]/mx*80).toFixed(1)+'%"><i class="l" style="flex:'+(vals[i]-fs[i])+'"></i><i class="f" style="flex:'+fs[i]+'"></i></span><span>'+(+ym.slice(5))+'월</span></button>').join('')+'';
+  if(!$('x-lg')){const lg=document.createElement('div');lg.className='lg';lg.id='x-lg';lg.innerHTML='<span><i style="background:var(--g)"></i>식비</span><span><i style="background:#8ea6dd"></i>생활</span>';$('x-hist').after(lg)}
   const by={};mon.forEach(x=>{(by[x.date]=by[x.date]||[]).push(x)});
   const ds=Object.keys(by).sort().reverse();
   $('l-exp').innerHTML=ds.length?ds.map(dd=>'<div class="xday"><span>'+md(dd)+'</span><span>'+won(by[dd].reduce((a,x)=>a+amtOf(x),0))+'</span></div><ul>'+
     by[dd].filter(x=>!(x.cat===SUP&&mainOf(x))).sort((a,b)=>b.at-a.at).map(x=>{const sp=supOf(x);
-      return '<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc">'+esc(x.cat||'장보기')+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+(sp?'<small class="xsp">식재료 '+won(amtOf(x))+' · 생필품 '+won(amtOf(sp))+'</small>':'')+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(uploading.has(x.id)?'<span class="xp">사진 올리는 중</span>':x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x)+(sp?amtOf(sp):0))+'</span></li>'}).join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
+      return '<li class="xr" data-xid="'+esc(x.id)+'"><span class="xc'+(isFood(x)?'':' life')+'">'+esc(catOf(x))+'</span><span class="xt">'+esc((x.text||'').split('\n')[0])+(sp?'<small class="xsp">식재료 '+won(amtOf(x))+' · 생필품 '+won(amtOf(sp))+'</small>':'')+'</span>'+(isNew(x)?'<span class="new">NEW</span>':'')+(uploading.has(x.id)?'<span class="xp">사진 올리는 중</span>':x.photo?'<span class="xp">영수증</span>':'')+'<span class="xa">'+won(amtOf(x)+(sp?amtOf(sp):0))+'</span></li>'}).join('')+'</ul>').join(''):'<p class="empty">이 달 기록이 없어요</p>';
   $('exp-warn').hidden=apiOk!==false;
   $('c-exp').textContent='';
 }
-function setExpCat(c){expCat=c;$('x-catsel').innerHTML=CATS.map(k=>'<button type="button" class="qd'+(k===c?' on':'')+'" data-cat="'+k+'">'+k+'</button>').join('');
+function setExpCat(c){expCat=c;$('x-catsel').innerHTML=GROUPS.map(g=>'<span class="cgl">'+g.name+'</span>'+g.cats.map(k=>'<button type="button" class="qd'+(k===c?' on':'')+'" data-cat="'+k+'">'+k+'</button>').join('')).join('');
   $('x-splitrow').hidden=c!=='장보기';splitHint()}
 const digits=el=>Number($(el).value.replace(/\D/g,''))||0;
 function splitHint(){const a=digits('x-amt'),sp=digits('x-split'),h=$('x-splithint');
