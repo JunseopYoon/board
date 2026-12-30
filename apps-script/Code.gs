@@ -1,5 +1,5 @@
 /**
- * 게시판 - 서버 (Google Apps Script)
+ * 우리집 (구 게시판) - 서버 (Google Apps Script)
  * 스프레드시트에 바인딩된 스크립트로 사용합니다. (시트 > 확장 프로그램 > Apps Script)
  *
  * 데이터 시트 'items' 컬럼: id | tab | text | qty | date | meal | done | ord | at | amount | cat | photo
@@ -54,7 +54,7 @@ function doPost(e) {
 // 기존 Apps Script 주소(/exec)로 접속하면 예전 화면이 열림 (GitHub 이전 후에는 안 써도 됨)
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('게시판')
+    .setTitle('우리집')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

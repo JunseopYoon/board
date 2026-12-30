@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>게시판</title>
+<title>우리집</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="게시판">
+<meta name="apple-mobile-web-app-title" content="우리집">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1b2a4a">
 <link rel="apple-touch-icon" href="icon.png">
@@ -157,6 +157,21 @@ details.past{margin-top:18px}details.past summary{cursor:pointer;color:var(--mut
 .xform h3{margin:0;font-size:17px}
 .xform input,.xform textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;font-size:16px;background:var(--bg);width:100%;font-family:inherit}
 #x-amt{font-size:22px;font-weight:800}
+.amtrow{display:flex;gap:8px;align-items:stretch}
+.amtrow input{flex:1;min-width:0}
+.cbtn{flex:none;border:1px solid var(--g);background:var(--bg);color:var(--g);border-radius:10px;padding:0 14px;font-weight:800;min-height:46px}
+#calc{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:none}
+#calc.on{display:block}
+#calc .wrap{display:grid;gap:8px}
+.chead{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut)}
+.chead button{border:0;background:none;color:var(--mut);min-height:36px;padding:0 6px;font-size:14px}
+#calc-exp{min-height:22px;font-size:15px;color:var(--mut);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#calc-res{font-size:30px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;line-height:1.15}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.keys button{min-height:52px;border:0;border-radius:10px;background:var(--card);font-size:22px;font-weight:600;color:var(--ink)}
+.keys .op{background:var(--p);color:var(--g);font-weight:800}
+.keys .ok{grid-column:span 3;background:var(--ink);color:var(--bg);font-size:18px;font-weight:800}
+.keys .sm{font-size:17px}
 .cats{display:flex;flex-wrap:wrap;gap:6px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .danger{color:var(--red)!important;border-color:var(--red)!important;margin-left:auto}
@@ -197,7 +212,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>게시판</h1><span id="status">불러오는 중…</span></div>
+  <div class="top"><h1>우리집</h1><span id="status">불러오는 중…</span></div>
   <nav role="tablist">
     <button role="tab" data-t="todo" aria-selected="true">할 일<b id="c-todo"></b></button>
     <button role="tab" data-t="meal" aria-selected="false">식단<b id="c-meal"></b></button>
@@ -260,9 +275,9 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
     <button class="btn wide" id="x-open">+ 생활비 기록</button>
     <form id="f-exp" class="card xform" hidden autocomplete="off">
       <h3 id="x-title">생활비 기록</h3>
-      <input id="x-amt" name="xamt" inputmode="numeric" placeholder="금액 (원)" autocomplete="off" aria-label="금액">
+      <div class="amtrow"><input id="x-amt" name="xamt" inputmode="numeric" placeholder="금액 (원)" autocomplete="off" aria-label="금액"><button type="button" class="cbtn" data-calc="x-amt">계산기</button></div>
       <div class="cats" id="x-catsel"></div>
-      <div id="x-splitrow" hidden><input id="x-split" name="xsplit" inputmode="numeric" placeholder="그중 생필품 금액 (선택)" autocomplete="off" aria-label="그중 생필품 금액"><span class="hint" id="x-splithint">휴지·세제처럼 식재료가 아닌 것만 합쳐서 적으면 나머지는 식재료로 저장돼요.</span></div>
+      <div id="x-splitrow" hidden><div class="amtrow"><input id="x-split" name="xsplit" inputmode="numeric" placeholder="그중 생필품 금액 (선택)" autocomplete="off" aria-label="그중 생필품 금액"><button type="button" class="cbtn" data-calc="x-split">계산기</button></div><span class="hint" id="x-splithint">휴지·세제처럼 식재료가 아닌 것만 합쳐서 적으면 나머지는 식재료로 저장돼요.</span></div>
       <label class="dp"><span id="x-date-t"></span><input type="date" id="x-date" aria-label="날짜"></label>
       <textarea id="x-memo" name="xmemo" rows="3" placeholder="세부 내역 (선택)&#10;예: 삼겹살 12,000 / 상추 2,000" autocomplete="off" aria-label="세부 내역"></textarea>
       <div class="phrow"><label class="mini phbtn">영수증 사진 첨부<input type="file" id="x-file" accept="image/*" hidden></label><span id="x-prev"></span></div>
@@ -288,6 +303,17 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
   </section>
 </div></main>
 
+<div id="calc" role="dialog" aria-label="계산기"><div class="wrap">
+  <div class="chead"><span id="c-target">금액 계산</span><button type="button" id="c-close">닫기</button></div>
+  <div id="calc-exp"></div><div id="calc-res">0원</div>
+  <div class="keys">
+    <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" class="op sm" data-k="back" aria-label="지우기">⌫</button>
+    <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" class="op" data-k="-" aria-label="빼기">−</button>
+    <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" class="op" data-k="+" aria-label="더하기">+</button>
+    <button type="button" class="sm" data-k="00">00</button><button type="button" data-k="0">0</button><button type="button" class="sm" data-k="000">000</button><button type="button" class="op" data-k="*" aria-label="곱하기">×</button>
+    <button type="button" class="op sm" data-k="clear">C</button><button type="button" class="ok" data-k="ok">적용</button>
+  </div>
+</div></div>
 <div id="pv"><img id="pv-img" alt="영수증 사진"><button id="pv-x">닫기</button></div>
 <div id="toast" role="status"><span id="toast-msg"></span><button id="toast-undo">되돌리기</button></div>
 <div id="dock"><div class="wrap"><span class="msg" id="dock-msg"></span><span id="dock-btns"></span></div></div>
@@ -640,7 +666,7 @@ function openExp(id){let x=id?items.get(id):null;if(x&&x.cat===SUP&&mainOf(x))x=
   $('x-memo').value=x?x.text||'':'';expPhoto=x&&x.photo?{id:x.photo}:null;renderPhotoPrev();
   $('x-del').hidden=!x;$('x-msg').textContent='';$('x-save').disabled=false;
   $('f-exp').hidden=false;$('x-open').hidden=true;$('f-exp').scrollIntoView({block:'start',behavior:'smooth'});if(!x)$('x-amt').focus()}
-function closeExp(){$('f-exp').hidden=true;$('x-open').hidden=false;expEdit=null;expSupId=null;expPhoto=null;$('x-file').value='';$('x-split').value=''}
+function closeExp(){calcClose();$('f-exp').hidden=true;$('x-open').hidden=false;expEdit=null;expSupId=null;expPhoto=null;$('x-file').value='';$('x-split').value=''}
 // 사진 크기: 긴 변 1280px, JPEG 품질 0.72 → 영수증 글씨는 읽히면서 업로드 용량은 이전(1600px/0.8)의 절반 안팎
 const PHOTO_MAX=1280,PHOTO_Q=0.72;
 // 업로드는 사진을 고르는 즉시 시작(백그라운드). 저장은 업로드를 기다리지 않고, 끝나면 사진 ID만 덧붙임
@@ -688,6 +714,37 @@ function showPhoto(id){$('pv').style.display='grid';$('pv-img').removeAttribute(
 $('pv-x').onclick=()=>{$('pv').style.display='none'};
 $('pv').addEventListener('click',e=>{if(e.target.id==='pv')$('pv').style.display='none'});
 
+/* ---------- 계산기 (영수증 금액 더하기·빼기·곱하기) ---------- */
+// 식 = 숫자와 연산자 토큰 배열. 곱하기를 먼저 계산하고 더하기·빼기는 왼쪽부터
+let calcT=[],calcFor=null;
+const OPS={'+':'+','-':'−','*':'×'},isOp=t=>t in OPS;
+function calcEval(){const t=calcT.slice();if(t.length&&isOp(t[t.length-1]))t.pop();if(!t.length)return 0;
+  const a=[Number(t[0])];const o=[];
+  for(let i=1;i<t.length;i+=2){const op=t[i],n=Number(t[i+1]);if(op==='*')a[a.length-1]*=n;else{o.push(op);a.push(n)}}
+  return a.slice(1).reduce((s,n,i)=>o[i]==='+'?s+n:s-n,a[0])}
+function calcDraw(){$('calc-exp').textContent=calcT.map(t=>isOp(t)?' '+OPS[t]+' ':Number(t).toLocaleString('ko-KR')).join('')||' ';
+  const v=calcEval();$('calc-res').textContent=(v<0?'−':'')+won(Math.abs(v))}
+function calcKey(k){const last=calcT[calcT.length-1];
+  if(/^\d+$/.test(k)){if(last!==undefined&&!isOp(last)){if(last.length+k.length<=11)calcT[calcT.length-1]=String(Number(last+k))}else calcT.push(String(Number(k)))}
+  else if(isOp(k)){if(last===undefined)return;if(isOp(last))calcT[calcT.length-1]=k;else calcT.push(k)}
+  else if(k==='back'){if(last===undefined)return;if(isOp(last)||last.length<=1)calcT.pop();else calcT[calcT.length-1]=last.slice(0,-1)}
+  else if(k==='clear')calcT=[];
+  else if(k==='ok')return calcApply();
+  calcDraw()}
+function calcOpen(id){calcFor=id;const v=digits(id);calcT=v?[String(v)]:[];
+  $('c-target').textContent=id==='x-split'?'생필품 금액 계산':'금액 계산';
+  document.activeElement&&document.activeElement.blur(); // 폰 키보드 내리기
+  $('calc').classList.add('on');calcDraw()}
+function calcClose(){$('calc').classList.remove('on');calcFor=null}
+function calcApply(){const v=Math.max(0,Math.round(calcEval()));if(calcFor){$(calcFor).value=v?v.toLocaleString('ko-KR'):'';$(calcFor).dispatchEvent(new Event('input'))}calcClose()}
+$('calc').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)calcKey(b.dataset.k)});
+$('c-close').onclick=calcClose;
+// PC: 계산기가 열려 있으면 키보드로도 입력
+document.addEventListener('keydown',e=>{if(!$('calc').classList.contains('on'))return;
+  const m={'Backspace':'back','Delete':'clear','Enter':'ok','=':'ok','x':'*','X':'*'};let k=m[e.key]||e.key;
+  if(e.key==='Escape'){calcClose();e.preventDefault();return}
+  if(/^\d$/.test(k)||isOp(k)||['back','clear','ok'].includes(k)){e.preventDefault();calcKey(k)}});
+
 /* ---------- 주말 (하고 싶은 것) ---------- */
 let funDate='';
 function nextDow(dow){const d=parse(today());d.setDate(d.getDate()+((dow-d.getDay()+7)%7));return ymd(d)}
@@ -726,6 +783,7 @@ document.addEventListener('click',e=>{
   if(t.id==='d-clear'){clip=null;LS.set('memo-clip',null);return render()}
   if(t.id==='d-wcancel'){wishSel.clear();return render()}
   if(t.id==='d-go')return pasteTo(dockDate);
+  const cbt=t.closest('[data-calc]');if(cbt)return calcOpen(cbt.dataset.calc);
   const cb=t.closest('[data-cat]');if(cb)return setExpCat(cb.dataset.cat);
   if(t.id==='x-phdel'){expPhoto=null;$('x-file').value='';return renderPhotoPrev()}
   if(t.id==='x-thumb')return showPhoto(expPhoto&&expPhoto.id);
