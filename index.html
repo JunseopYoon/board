@@ -364,6 +364,11 @@ function call(fn){const args=[].slice.call(arguments,2),pinArg=arguments[1];
 let pin=LS.get('memo-pin','');
 const mockPhotos=new Map();
 let items=new Map(),ver=0,pending=LS.get('memo-pending',[]),inflight=false,inflightBatch=[],editing=null,dragging=null;
+// 빠른 시작: 마지막으로 받은 서버 데이터를 기기에 보관 → 앱을 열면 바로 표시하고, 서버 응답이 오면 교체
+// 저장해둔 버전으로 조회하므로 바뀐 게 없으면 서버가 목록 없이 'unchanged'만 돌려줌 (응답이 작고 빠름)
+const cached=GAS?LS.get('memo-cache',null):null;
+if(cached&&Array.isArray(cached.items)){items=new Map(cached.items.map(x=>[x.id,x]));ver=cached.ver||0}
+function saveCache(r){if(GAS&&r&&r.items)LS.set('memo-cache',{ver:r.ver,items:r.items})}
 // 저장 못 한 변경: 보내는 중인 것 + 대기 중인 것을 기기에 보관 → 앱을 닫아도 다음에 열 때 다시 전송 (put/del은 여러 번 보내도 결과 동일)
 function saveQ(){LS.set('memo-pending',inflightBatch.concat(pending))}
 // 새 항목 표시: 지난번 방문 때 없던 항목 중 '다른 기기'에서 추가한 것 (기기 시계 차이와 무관하게 id로 비교)
@@ -394,7 +399,7 @@ $('toast-undo').onclick=()=>{if(!undoBuf)return;send(undoBuf.map(x=>({op:'put',i
 function flush(){
   if(inflight||!pending.length||pinOpen())return;const usedPin=pin;
   inflight=true;const batch=pending.splice(0);inflightBatch=batch;saveQ();flash('저장 중…');
-  call('apply',pin,batch).then(r=>{inflight=false;inflightBatch=[];saveQ();ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash('저장됨');safeRender();flush()})
+  call('apply',pin,batch).then(r=>{inflight=false;inflightBatch=[];saveQ();ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash('저장됨');safeRender();flush()})
   .catch(e=>{inflight=false;inflightBatch=[];pending=batch.concat(pending);saveQ();handleErr(e,usedPin);if(navigator.onLine===false)flash('오프라인 — 연결되면 자동 저장');setTimeout(flush,3000)});
 }
 // usedPin: 그 요청을 보낼 때 쓴 PIN. PIN을 넣기 전에 보낸 요청의 'PIN 틀림' 응답이 늦게 도착해도 무시
@@ -404,15 +409,15 @@ let pollBusy=false;
 function poll(){
   if(inflight||pending.length||document.hidden||pinOpen()||pollBusy)return; // PIN 창이 떠 있거나 이전 조회가 아직 진행 중이면 건너뜀
   const usedPin=pin;pollBusy=true;
-  call('getAll',pin,ver).then(r=>{pollBusy=false;if(usedPin!==pin)return;if(r.unchanged){flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
-    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(e=>{pollBusy=false;handleErr(e,usedPin)});
+  call('getAll',pin,ver).then(r=>{pollBusy=false;if(usedPin!==pin)return;if(r.unchanged){onLoaded();flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(e=>{pollBusy=false;handleErr(e,usedPin)});
 }
 function askPin(){if($('pin').style.display==='grid')return;$('pin').style.display='grid';$('pin-in').value='';$('pin-in').focus()}
 // PIN 확인: 서버에 실제로 조회해보고 맞으면 저장(이 기기에서 다음부터는 묻지 않음)
 let pinTry=0,pinTimer=null;
 function tryPin(v,explicit){if(!v)return;const my=++pinTry;$('pin-msg').textContent='확인 중…';
   call('getAll',v,0).then(r=>{if(my!==pinTry)return;pin=v;LS.set('memo-pin',pin);$('pin').style.display='none';$('pin-in').blur();
-    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));onLoaded();applyLocal(pending);flash('동기화됨');render();flush()})
+    ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash('동기화됨');render();flush()})
   .catch(e=>{if(my!==pinTry)return;$('pin-msg').textContent=String(e&&e.message||e).indexOf('PIN')>=0?(explicit?'PIN이 맞지 않아요. 다시 입력해 주세요.':'PIN을 다 입력하면 자동으로 들어가요.'):'연결 실패. 잠시 후 다시 시도해 주세요.'})}
 $('f-pin').onsubmit=e=>{e.preventDefault();clearTimeout(pinTimer);tryPin($('pin-in').value.trim(),true)};
 $('pin-in').addEventListener('input',()=>{clearTimeout(pinTimer);const v=$('pin-in').value.trim();if(v.length>=4)pinTimer=setTimeout(()=>tryPin(v,false),500)});
@@ -604,15 +609,15 @@ const amtOf=x=>Number(String(x.amount||'').replace(/\D/g,''))||0;
 const ymAdd=(ym,n)=>{let y=+ym.slice(0,4),m=+ym.slice(5,7)+n;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return y+'-'+pad(m)};
 const daysIn=ym=>new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate();
 const man=n=>n>=10000?(Math.round(n/1000)/10)+'만':n?Math.round(n/1000)+'천':'0';
-let expMonth=today().slice(0,7),expEdit=null,expSupId=null,expCat=CATS[0],expPhoto=null,apiOk=null;
+let expMonth=today().slice(0,7),expEdit=null,expSupId=null,expCat=CATS[0],expPhoto=null,apiOk=GAS?LS.get('memo-api',null):null;
 // 장보기 영수증의 생필품 분리: 저장하면 '장보기(식재료)' + '생필품' 두 건이 되고, 같은 날짜·같은 at(생성 시각)으로 짝을 이룸
 const SUP='생필품';
 const supOf=m=>m&&m.cat!==SUP?list('exp').find(y=>y.cat===SUP&&y.id!==m.id&&y.at===m.at&&y.date===m.date):null;
 const mainOf=sp=>list('exp').find(y=>y.cat!==SUP&&y.id!==sp.id&&y.at===sp.at&&y.date===sp.date);
 const photoCache=new Map();
 function checkApi(){if(!GAS)return Promise.resolve(apiOk=true);
-  return call('info',pin).then(r=>{apiOk=(r.apiVer||0)>=2;render();return apiOk})
-    .catch(e=>{const m=String(e&&e.message||e);if(m.indexOf('BAD_FN')>=0){apiOk=false;render()}return apiOk})}
+  return call('info',pin).then(r=>{apiOk=(r.apiVer||0)>=2;LS.set('memo-api',apiOk);render();return apiOk})
+    .catch(e=>{const m=String(e&&e.message||e);if(m.indexOf('BAD_FN')>=0){apiOk=false;LS.set('memo-api',false);render()}return apiOk})}
 function renderExp(){
   const all=list('exp'),sum=ym=>all.filter(x=>(x.date||'').slice(0,7)===ym).reduce((a,x)=>a+amtOf(x),0);
   const mon=all.filter(x=>(x.date||'').slice(0,7)===expMonth),tot=mon.reduce((a,x)=>a+amtOf(x),0),prev=sum(ymAdd(expMonth,-1));
@@ -822,7 +827,7 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-applyLocal(pending);setFunDate('');setTab(LS.get('memo-tab','todo'));render();
+applyLocal(pending);setFunDate('');setTab(LS.get('memo-tab','todo'));render();if(cached)flash('동기화 중…');
 if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
 addEventListener('online',flush);
 // 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
