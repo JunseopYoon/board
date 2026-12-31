@@ -104,6 +104,14 @@ li.hm{border-bottom:1px solid var(--line);padding:8px 2px}
 .hm .hd span{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 .hm .addw{margin-top:6px}
 .hm .inw{display:inline-block;margin-top:6px;font-size:12px;color:var(--mut)}
+/* 장보기: 지금 / 나중에 */
+.mv{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:999px;min-height:32px;padding:0 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.mv.mvnow{border-color:var(--g);color:var(--g)}
+.shead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:800;margin:18px 4px 2px;color:var(--g)}
+.shead small{font-size:13px;font-weight:600;color:var(--mut)}
+#l-shop-later .tx{color:var(--mut)}
+.dp.on{border-color:var(--g);color:var(--g);font-weight:700}
+.sdt{flex:none;font-size:12px;color:var(--g);font-weight:700;white-space:nowrap}
 #wk-gym{font-size:13px;font-weight:700;color:var(--g);white-space:nowrap}
 .day li.it{background:transparent;border-bottom:1px solid var(--line);padding:0}
 .day li.it:last-child{border-bottom:0}
@@ -241,6 +249,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
   #l-todo .ud{flex-direction:column}
   #l-todo .ud .ic{width:28px;height:20px;font-size:10px}
   form.add{padding:8px}
+  form.add .grow{flex-basis:120px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -303,9 +312,16 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
       <input id="shop-text" class="grow" placeholder="살 것 (예: 우유)" autocomplete="off">
       <input id="shop-qty" class="qty" placeholder="수량" inputmode="text" autocomplete="off" aria-label="수량">
       <button class="btn">추가</button>
+      <div class="row" style="flex:1 1 100%">
+        <button type="button" class="qd on" data-sw="now">지금 살 것</button>
+        <button type="button" class="qd" data-sw="later">나중에</button>
+        <label class="dp"><span id="shop-date-t">날짜 정하기</span><input type="date" id="shop-date" aria-label="살 날짜"></label>
+      </div>
     </form>
-    <div class="bar"><span id="shop-sum"></span><button class="ghost" data-clear="shop">산 것 지우기</button></div>
+    <div class="shead"><span>지금 살 것</span><small id="shop-sum"></small></div>
     <ul id="l-shop"></ul>
+    <div class="bar"><span></span><button class="ghost" data-clear="shop">산 것 지우기</button></div>
+    <div id="shop-later-box" hidden><div class="shead"><span>나중에 살 것</span><small id="shop-later-n"></small></div><ul id="l-shop-later"></ul></div>
   </section>
 
   <section id="p-exp" hidden>
@@ -559,10 +575,17 @@ function render(){
   $('c-todo').textContent=open.length||'';
 
   // 사야할 것
-  const sh=list('shop').sort((a,b)=>(a.done-b.done)||a.at-b.at);
-  $('l-shop').innerHTML=sh.length?sh.map(x=>itemLi(x,{left:'<input type="checkbox"'+(x.done?' checked':'')+' aria-label="샀음">',right:editing==='q:'+x.id?'<input class="eq" name="q'+Date.now()+'" value="'+esc(x.qty||'')+'" placeholder="수량" autocomplete="off" autocorrect="off" spellcheck="false">':'<button class="qt'+(x.qty?'':' none')+'" aria-label="수량 수정">'+esc(x.qty?qtyTxt(x.qty):'수량')+'</button>'})).join(''):'<li class="empty">살 것이 없어요</li>';
-  const need=sh.filter(x=>!x.done).length;
-  $('shop-sum').textContent='살 것 '+need+'개 · 산 것 '+(sh.length-need)+'개';
+  // date: '' = 지금, 'later' = 나중에(날짜 미정), 'yyyy-mm-dd' = 그날부터 '지금 살 것'으로 올라옴
+  const tdy=today(),shopNow=x=>!x.date||(x.date!=='later'&&x.date<=tdy);
+  const sAll=list('shop'),sNow=sAll.filter(x=>x.done||shopNow(x)).sort((a,b)=>(a.done-b.done)||a.at-b.at);
+  const sLater=sAll.filter(x=>!x.done&&!shopNow(x)).sort((a,b)=>{const da=a.date==='later'?'9':a.date,db=b.date==='later'?'9':b.date;return (da<db?-1:da>db?1:0)||a.at-b.at});
+  const qtyEl=x=>editing==='q:'+x.id?'<input class="eq" name="q'+Date.now()+'" value="'+esc(x.qty||'')+'" placeholder="수량" autocomplete="off" autocorrect="off" spellcheck="false">':'<button class="qt'+(x.qty?'':' none')+'" aria-label="수량 수정">'+esc(x.qty?qtyTxt(x.qty):'수량')+'</button>';
+  const cbx=x=>'<input type="checkbox"'+(x.done?' checked':'')+' aria-label="샀음">';
+  $('l-shop').innerHTML=sNow.length?sNow.map(x=>itemLi(x,{left:cbx(x),right:qtyEl(x)+(x.done?'':'<button class="mv" data-move="later" aria-label="나중에 살 것으로">나중</button>')})).join(''):'<li class="empty">지금 살 것이 없어요</li>';
+  $('l-shop-later').innerHTML=sLater.map(x=>itemLi(x,{left:cbx(x),right:(x.date!=='later'?'<span class="sdt">'+mdot(x.date)+'부터</span>':'')+qtyEl(x)+'<button class="mv mvnow" data-move="now" aria-label="지금 살 것으로">지금</button>'})).join('');
+  $('shop-later-box').hidden=!sLater.length;$('shop-later-n').textContent=sLater.length+'개';
+  const need=sNow.filter(x=>!x.done).length;
+  $('shop-sum').textContent=need+'개'+(sNow.length-need?' · 산 것 '+(sNow.length-need)+'개':'');
   $('c-shop').textContent=need||'';
 
   // 먹고 싶은 메뉴 (칩) + 마지막으로 먹은 날
@@ -653,9 +676,17 @@ $('f-todo').onsubmit=e=>{e.preventDefault();const v=$('todo-text').value.trim();
   const o=openTodos(),top=$('todo-pos').value==='top';
   put({id:newId(),tab:'todo',text:v,done:false,at:Date.now(),ord:o.length?(top?o[0].ord-1:o[o.length-1].ord+1):0});
   $('todo-text').value='';$('todo-text').focus()};
+let shopWhen=''; // '' 지금 / 'later' / 날짜
+function setShopWhen(v){shopWhen=v||'';const isD=shopWhen&&shopWhen!=='later';
+  document.querySelectorAll('[data-sw]').forEach(b=>b.classList.toggle('on',b.dataset.sw===(isD?'':shopWhen||'now')));
+  $('shop-date').value=isD?shopWhen:'';$('shop-date-t').textContent=isD?yy(shopWhen)+'부터':'날짜 정하기';
+  $('shop-date-t').parentNode.classList.toggle('on',!!isD)}
+document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>setShopWhen(b.dataset.sw==='later'?'later':''));
+$('shop-date').addEventListener('change',e=>setShopWhen(e.target.value&&e.target.value>today()?e.target.value:''));
 $('f-shop').onsubmit=e=>{e.preventDefault();const v=$('shop-text').value.trim();if(!v)return;
-  put({id:newId(),tab:'shop',text:v,qty:$('shop-qty').value.trim(),done:false,at:Date.now()});
-  $('shop-text').value='';$('shop-qty').value='';$('shop-text').focus()};
+  put({id:newId(),tab:'shop',text:v,qty:$('shop-qty').value.trim(),date:shopWhen,done:false,at:Date.now()});
+  if(shopWhen)flash('「'+v+'」 나중에 살 것에 추가');
+  setShopWhen('');$('shop-text').value='';$('shop-qty').value='';$('shop-text').focus()}; // 다음 항목은 다시 '지금'으로 (모르고 나중에 넣는 일 방지)
 
 document.querySelectorAll('[data-clear]').forEach(b=>{const label=b.textContent;b.onclick=()=>{
   const done=list(b.dataset.clear).filter(x=>x.done);if(!done.length)return;
@@ -957,6 +988,7 @@ document.addEventListener('click',e=>{
   if(t.matches('input[type=checkbox]'))return put({id:id,done:t.checked,at:x.tab==='todo'?Date.now():x.at});
   if(t.matches('.up')||t.matches('.dn')){const i=openTodos().findIndex(o=>o.id===id);return moveTodo(id,t.matches('.up')?i-1:i+1)}
   if(t.matches('.qt')){editing='q:'+id;return render()}
+  if(t.matches('[data-move]'))return put({id:id,date:t.dataset.move==='now'?'':'later'});
   if(t.matches('.tx')){editing=id;render()}
 });
 document.addEventListener('change',e=>{if(e.target.matches('li[data-id] .whn'))put({id:e.target.closest('li').dataset.id,meal:e.target.value});
