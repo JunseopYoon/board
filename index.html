@@ -87,6 +87,23 @@ h2.sub{font-size:14px;color:var(--mut);margin:22px 4px 4px;font-weight:600}
 .gym{border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:999px;min-height:34px;padding:0 12px;font-size:13px;font-weight:700;white-space:nowrap}
 .gym.on{background:var(--g);border-color:var(--g);color:var(--bg)}
 .day.gymday{box-shadow:inset 4px 0 0 var(--g)}
+/* 식단: 주간 / 먹은 메뉴 전환 */
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;color:var(--mut);font-size:15px}
+.seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.hctl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.hctl input{flex:1 1 160px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;font-size:16px;background:var(--bg)}
+.hctl select{border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:44px;font-size:15px;background:var(--bg)}
+.hsum{font-size:14px;color:var(--mut);margin:4px 2px 8px}
+li.hm{border-bottom:1px solid var(--line);padding:8px 2px}
+.hm .h1{display:flex;align-items:center;gap:8px;cursor:pointer}
+.hm .hn{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.hm .hc{flex:none;font-size:13px;font-weight:800;color:var(--g);background:var(--card);border-radius:6px;padding:2px 7px}
+.hm .hl{flex:none;font-size:13px;color:var(--mut);white-space:nowrap}
+.hm .hd{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 2px}
+.hm .hd span{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.hm .addw{margin-top:6px}
+.hm .inw{display:inline-block;margin-top:6px;font-size:12px;color:var(--mut)}
 #wk-gym{font-size:13px;font-weight:700;color:var(--g);white-space:nowrap}
 .day li.it{background:transparent;border-bottom:1px solid var(--line);padding:0}
 .day li.it:last-child{border-bottom:0}
@@ -255,6 +272,8 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
   </section>
 
   <section id="p-meal" hidden>
+    <div class="seg" role="tablist"><button type="button" data-mv="week" class="on">주간 식단</button><button type="button" data-mv="hist">먹은 메뉴</button></div>
+    <div id="mv-week">
     <details id="wish">
       <summary>먹고 싶은 메뉴<b id="wish-n"></b></summary>
       <form id="f-wish" autocomplete="off"><input id="wish-text" name="wishx" placeholder="먹고 싶은 메뉴 추가" autocomplete="off" autocorrect="off" spellcheck="false"><button class="btn">추가</button></form>
@@ -270,6 +289,13 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
       <button class="ghost" id="sel-toggle">복사할 메뉴 선택</button>
     </div>
     <div id="l-meal"></div>
+    </div>
+    <div id="mv-hist" hidden>
+      <div class="hctl"><input id="h-q" name="hq" placeholder="메뉴 검색" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="메뉴 검색">
+        <select id="h-sort" aria-label="정렬"><option value="recent">최근 먹은 순</option><option value="count">많이 먹은 순</option><option value="old">오래 안 먹은 순</option><option value="name">이름순</option></select></div>
+      <p class="hsum" id="h-sum"></p>
+      <ul id="l-hist"></ul>
+    </div>
   </section>
 
   <section id="p-shop" hidden>
@@ -563,6 +589,7 @@ function render(){
       (selMode?'':'<div class="dacts">'+(pasteLbl?'<button class="mini paste">'+pasteLbl+'</button>':'')+'<button class="mini addm">+ 메뉴 추가</button></div>')+'</div>'}
   $('l-meal').innerHTML=h;
   $('c-meal').textContent=(by[t]||[]).length||'';
+  renderHist();
 
   renderExp();renderFun();
   const nw={todo:list('todo').some(isNew),meal:list('meal').some(isNew)||list('wish').some(isNew),shop:list('shop').some(isNew),exp:list('exp').some(isNew),fun:list('fun').some(isNew)};
@@ -573,7 +600,7 @@ function render(){
 
 function renderDock(){
   const dock=$('dock');let mode='';
-  if(tab==='meal'){if(selMode)mode='sel';else if(wishSel.size)mode='wish';else if(clip)mode='clip'}
+  if(tab==='meal'&&mealView==='week'){if(selMode)mode='sel';else if(wishSel.size)mode='wish';else if(clip)mode='clip'}
   if(!mode){dock.style.display='none';dockKey='';return}
   dock.style.display='block';
   if(mode==='sel')$('dock-msg').textContent=picked.size?picked.size+'개 선택됨':'복사할 메뉴를 눌러 선택하세요';
@@ -684,6 +711,36 @@ $('f-wish').onsubmit=e=>{e.preventDefault();const v=$('wish-text').value.trim();
   put({id:newId(),tab:'wish',text:v,done:false,at:Date.now()});$('wish-text').value='';$('wish-text').focus()};
 $('wish').open=LS.get('memo-wish-open',true);
 $('wish').addEventListener('toggle',()=>LS.set('memo-wish-open',$('wish').open));
+
+/* ---------- 식단: 먹은 메뉴 기록 ---------- */
+// 오늘까지 식단에 올라간 메뉴를 이름별로 묶음 (앞으로 예정된 식단은 제외)
+let mealView=LS.get('memo-mealview','week'),histOpen=new Set();
+function setMealView(v){mealView=v==='hist'?'hist':'week';LS.set('memo-mealview',mealView);
+  document.querySelectorAll('[data-mv]').forEach(b=>b.classList.toggle('on',b.dataset.mv===mealView));
+  $('mv-week').hidden=mealView!=='week';$('mv-hist').hidden=mealView!=='hist';
+  if(mealView==='hist'){selMode=false;picked.clear()}renderDock()}
+function renderHist(){if(mealView!=='hist')return;
+  const t=today(),g={};
+  list('meal').filter(x=>x.date&&x.date<=t&&x.text.trim()).forEach(x=>{const k=x.text.trim();(g[k]=g[k]||[]).push(x.date)});
+  let rows=Object.keys(g).map(k=>{const ds=g[k].sort().reverse();return {name:k,n:ds.length,last:ds[0],dates:ds}});
+  const total=rows.reduce((a,r)=>a+r.n,0),kinds=rows.length;
+  const q=$('h-q').value.trim().toLowerCase();if(q)rows=rows.filter(r=>r.name.toLowerCase().indexOf(q)>=0);
+  const so=$('h-sort').value;
+  rows.sort(so==='count'?(a,b)=>b.n-a.n||(a.last<b.last?1:-1):so==='old'?(a,b)=>(a.last<b.last?-1:a.last>b.last?1:0)||b.n-a.n:so==='name'?(a,b)=>a.name.localeCompare(b.name,'ko'):(a,b)=>(a.last<b.last?1:a.last>b.last?-1:0)||b.n-a.n);
+  $('h-sum').textContent=kinds?'지금까지 '+kinds+'가지 메뉴, '+total+'번 먹었어요'+(q?' · 검색 결과 '+rows.length+'가지':''):'';
+  const wish=new Set(list('wish').map(x=>x.text.trim()));
+  const ago=d=>{const n=Math.round((parse(t)-parse(d))/864e5);return n===0?'오늘':n===1?'어제':n<7?n+'일 전':n<60?Math.floor(n/7)+'주 전':Math.floor(n/30)+'달 전'};
+  $('l-hist').innerHTML=rows.length?rows.map(r=>'<li class="hm" data-hname="'+esc(r.name)+'"><div class="h1"><span class="hn">'+esc(r.name)+'</span><span class="hc">'+r.n+'번</span><span class="hl">'+ago(r.last)+'</span></div>'+
+    (histOpen.has(r.name)?'<div class="hd">'+r.dates.slice(0,20).map(d=>'<span>'+yy(d)+'</span>').join('')+(r.dates.length>20?'<span>외 '+(r.dates.length-20)+'번</span>':'')+'</div>'+
+      (wish.has(r.name)?'<span class="inw">먹고 싶은 메뉴에 있어요</span>':'<button type="button" class="mini addw">+ 먹고 싶은 메뉴에 추가</button>'):'')+'</li>').join('')
+    :'<p class="empty">'+(q?'검색 결과가 없어요':'아직 먹은 메뉴 기록이 없어요. 주간 식단에 메뉴를 넣으면 여기에 쌓여요.')+'</p>'}
+document.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{setMealView(b.dataset.mv);render()});
+$('h-q').addEventListener('input',renderHist);
+$('h-sort').addEventListener('change',()=>{LS.set('memo-hsort',$('h-sort').value);renderHist()});
+$('h-sort').value=LS.get('memo-hsort','recent');
+$('l-hist').addEventListener('click',e=>{const li=e.target.closest('li.hm');if(!li)return;const name=li.dataset.hname;
+  if(e.target.closest('.addw')){if(!list('wish').some(x=>x.text.trim()===name))put({id:newId(),tab:'wish',text:name,done:false,at:Date.now()});flash('먹고 싶은 메뉴에 추가했어요');return}
+  histOpen.has(name)?histOpen.delete(name):histOpen.add(name);renderHist()});
 
 /* ---------- 생활비 (데이터 tab 값은 기존 그대로 'exp') ---------- */
 // 생활비 분류: 같이 쓰는 비용만. 식비(4) + 생활(5)
@@ -917,7 +974,7 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-applyLocal(pending);setFunDate('');setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
+applyLocal(pending);setFunDate('');setMealView(mealView);setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
 if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
 addEventListener('online',flush);
 // 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
