@@ -82,7 +82,12 @@ h2.sub{font-size:14px;color:var(--mut);margin:22px 4px 4px;font-weight:600}
 .day.today{outline:2px solid var(--g)}
 .day h3{margin:2px 4px 4px;font-size:16px;display:flex;align-items:center;gap:8px}
 .day h3 small{font-weight:600;color:var(--bg);background:var(--g);border-radius:6px;padding:0 6px;font-size:12px}
-.day h3 .dall{margin-left:auto;font-size:13px;font-weight:600;color:var(--g);background:none;border:0;min-height:36px}
+.day h3 .dall{font-size:13px;font-weight:600;color:var(--g);background:none;border:0;min-height:36px}
+.day h3 .hr{margin-left:auto;display:flex;align-items:center;gap:6px}
+.gym{border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:999px;min-height:34px;padding:0 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.gym.on{background:var(--g);border-color:var(--g);color:var(--bg)}
+.day.gymday{box-shadow:inset 4px 0 0 var(--g)}
+#wk-gym{font-size:13px;font-weight:700;color:var(--g);white-space:nowrap}
 .day li.it{background:transparent;border-bottom:1px solid var(--line);padding:0}
 .day li.it:last-child{border-bottom:0}
 .whn{flex:none;border:0;background:none;color:var(--g);font-weight:800;font-size:14px;padding:6px 2px;min-height:40px;width:auto}
@@ -258,7 +263,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
     </details>
     <div class="wk">
       <div class="nav"><button class="ic" id="wk-prev" aria-label="이전 주">◀</button>
-      <span class="lbl" id="wk-lbl"></span>
+      <span class="lbl" id="wk-lbl"></span><span id="wk-gym"></span>
       <button class="ic" id="wk-next" aria-label="다음 주">▶</button></div>
       <label class="dp"><span id="wk-jump-t"></span><input type="date" id="wk-jump" aria-label="날짜로 이동"></label>
       <button class="ghost" id="wk-today">이번 주</button>
@@ -544,12 +549,16 @@ function render(){
   // 식단: 주 단위, 모든 기록 보존. 하루에 메뉴 목록 + 끼니는 드롭다운
   const by={};list('meal').forEach(x=>{(by[x.date]=by[x.date]||[]).push(x)});
   $('wk-lbl').textContent=mdot(week)+' – '+mdot(addDays(week,6));
+  // 운동한 날: tab 'gym', id 'gym:날짜' 하나로 표시 (두 기기에서 동시에 눌러도 같은 항목)
+  const gym=new Set(list('gym').map(x=>x.date));
+  const gn=[0,1,2,3,4,5,6].filter(i=>gym.has(addDays(week,i))).length;
+  $('wk-gym').textContent=gn?'운동 '+gn+'일':'';
   $('wk-jump-t').textContent=yy($('wk-jump').value||today());
   $('sel-toggle').textContent=selMode?'선택 끝내기':'복사할 메뉴 선택';
   const pasteLbl=wishSel.size?'여기에 넣기':clip?'여기에 붙여넣기':'';
   let h='';
   for(let i=0;i<7;i++){const d=addDays(week,i),rows=(by[d]||[]).sort((a,b)=>mOrd(a.meal)-mOrd(b.meal)||a.at-b.at);
-    h+='<div class="day'+(d===t?' today':'')+(selMode?' sel':'')+'" data-date="'+d+'"><h3>'+md(d)+(d===t?'<small>오늘</small>':'')+(selMode&&rows.length?'<button class="dall">이 날 전체 선택</button>':'')+'</h3><ul>'+
+    h+='<div class="day'+(d===t?' today':'')+(selMode?' sel':'')+(gym.has(d)?' gymday':'')+'" data-date="'+d+'"><h3>'+md(d)+(d===t?'<small>오늘</small>':'')+'<span class="hr">'+(selMode&&rows.length?'<button class="dall">이 날 전체 선택</button>':'')+'<button class="gym'+(gym.has(d)?' on':'')+'" data-gym="'+d+'" aria-pressed="'+gym.has(d)+'">'+(gym.has(d)?'운동함':'운동')+'</button></span></h3><ul>'+
       rows.map(x=>itemLi(x,{left:selMode?'<input type="checkbox" class="pick"'+(picked.has(x.id)?' checked':'')+' aria-label="선택"><span class="wb">'+esc(x.meal)+'</span>':whenSel(x.meal,'whn'),noDel:selMode})).join('')+'</ul>'+
       (selMode?'':'<div class="dacts">'+(pasteLbl?'<button class="mini paste">'+pasteLbl+'</button>':'')+'<button class="mini addm">+ 메뉴 추가</button></div>')+'</div>'}
   $('l-meal').innerHTML=h;
@@ -880,6 +889,8 @@ document.addEventListener('click',e=>{
   const day=t.closest('.day');
   if(day&&t.matches('.addm'))return addMealInline(day);
   if(day&&t.matches('.paste'))return pasteTo(day.dataset.date);
+  const gb=t.closest('[data-gym]');if(gb){const d=gb.dataset.gym,id='gym:'+d;
+    if(items.has(id))send([{op:'del',id:id}]);else put({id:id,tab:'gym',text:'',date:d,done:true,at:Date.now()});return}
   if(day&&selMode&&t.matches('.dall')){const ids=[...day.querySelectorAll('li[data-id]')].map(l=>l.dataset.id);
     const all=ids.length&&ids.every(i=>picked.has(i));ids.forEach(i=>all?picked.delete(i):picked.add(i));return render()}
   if(t.matches('.whn'))return;
