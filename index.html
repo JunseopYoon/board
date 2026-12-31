@@ -115,8 +115,21 @@ li.picked .tx{background:var(--p)}
 .chip .new{margin-left:6px}
 nav button.nw::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff6b7f;margin-left:5px;vertical-align:middle}
 /* PIN */
-#pin{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:9;padding:20px}
-#pin form{display:grid;gap:10px;width:min(320px,100%)}
+#pin{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:9;padding:20px;overflow-y:auto}
+#pin .auth{display:grid;gap:18px;width:min(340px,100%);text-align:center}
+#pin h2{margin:0;font-size:34px;font-weight:800;color:var(--g)}
+#pin .sub{margin:-10px 0 0;color:var(--mut);font-size:14px}
+#g-box{display:grid;gap:8px;justify-items:center;min-height:44px}
+#pin form{display:grid;gap:10px;width:100%}
+#pin details{border-top:1px solid var(--line);padding-top:12px;text-align:left}
+#pin summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px}
+.amsg{color:var(--red);font-size:14px;min-height:1em;margin:0}
+.tr{display:flex;align-items:center;gap:8px;min-width:0}
+#acct{border:1px solid rgba(255,255,255,.5);background:none;color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;min-height:32px;white-space:nowrap;max-width:9em;overflow:hidden;text-overflow:ellipsis}
+#acct-menu{position:fixed;top:calc(64px + env(safe-area-inset-top));right:10px;z-index:8;width:min(300px,calc(100% - 20px));background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:14px;display:grid;gap:10px}
+#acct-menu[hidden]{display:none}
+#acct-menu .who{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+#acct-code{font-size:34px;font-weight:800;letter-spacing:.12em;text-align:center;color:var(--g);font-variant-numeric:tabular-nums}
 #pin input{font-size:22px;text-align:center;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}
 /* 할 일 ▲▼ 묶음 */
 .ud{display:flex;flex:none}
@@ -212,7 +225,7 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>우리집</h1><span id="status">불러오는 중…</span></div>
+  <div class="top"><h1>우리집</h1><span class="tr"><span id="status">불러오는 중…</span><button id="acct" hidden aria-label="계정 메뉴">계정</button></span></div>
   <nav role="tablist">
     <button role="tab" data-t="todo" aria-selected="true">할 일<b id="c-todo"></b></button>
     <button role="tab" data-t="meal" aria-selected="false">식단<b id="c-meal"></b></button>
@@ -317,7 +330,21 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
 <div id="pv"><img id="pv-img" alt="영수증 사진"><button id="pv-x">닫기</button></div>
 <div id="toast" role="status"><span id="toast-msg"></span><button id="toast-undo">되돌리기</button></div>
 <div id="dock"><div class="wrap"><span class="msg" id="dock-msg"></span><span id="dock-btns"></span></div></div>
-<div id="pin"><form id="f-pin"><b>PIN을 입력하세요</b><input id="pin-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN"><button type="submit" class="btn">들어가기</button><span id="pin-msg" class="hint">PIN을 다 입력하면 자동으로 들어가요. 이 기기에서는 한 번만 입력하면 돼요.</span></form></div>
+<div id="pin"><div class="auth">
+  <h2>우리집</h2><p class="sub">둘이 같이 쓰는 살림 메모</p>
+  <div id="g-box" hidden><div id="g-btn"></div></div>
+  <p class="amsg" id="a-msg"></p>
+  <details id="pair-box" hidden><summary>다른 기기에서 받은 연결 코드로 들어가기</summary>
+    <form id="f-pair" autocomplete="off"><input id="pair-in" name="pairx" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="6자리 코드" autocomplete="off" aria-label="연결 코드"><button type="submit" class="btn">연결</button></form>
+  </details>
+  <form id="f-pin" hidden autocomplete="off"><b>PIN으로 들어가기</b><input id="pin-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN"><button type="submit" class="btn">들어가기</button><span id="pin-msg" class="hint">PIN을 다 입력하면 자동으로 들어가요. 이 기기에서는 한 번만 입력하면 돼요.</span></form>
+</div></div>
+<div id="acct-menu" hidden>
+  <div class="who" id="acct-who"></div>
+  <button type="button" class="ghost" id="acct-pair">다른 기기 연결 코드 만들기</button>
+  <div id="acct-codebox" hidden><div id="acct-code"></div><p class="hint" id="acct-codehint"></p></div>
+  <button type="button" class="ghost danger" id="acct-out" style="margin-left:0">로그아웃</button>
+</div>
 
 <script>
 (function(){
@@ -345,7 +372,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const API_URL='https://script.google.com/macros/s/AKfycbx0dW-ldLJBwRvw8wCBtyBbb1Z81fK0fZ4v6SY8SnQZGm1ASD0r4Gu2k9J_mWo3uLbIjQ/exec';
 const GAS=!!API_URL||!!(window.google&&google.script&&google.script.run);
 function call(fn){const args=[].slice.call(arguments,2),pinArg=arguments[1];
-  if(API_URL)return fetch(API_URL,{method:'POST',body:JSON.stringify({fn:fn,pin:pinArg,args:args})}) // text/plain → CORS 사전요청 없음
+  if(API_URL)return fetch(API_URL,{method:'POST',body:JSON.stringify({fn:fn,pin:pinArg,sess:sess,args:args})}) // text/plain → CORS 사전요청 없음
     .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
     .then(j=>{if(j&&j.error)throw new Error(j.error);return j});
   if(window.google&&google.script&&google.script.run)return new Promise((res,rej)=>{google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn].apply(null,[pinArg].concat(args))});
@@ -362,6 +389,9 @@ function call(fn){const args=[].slice.call(arguments,2),pinArg=arguments[1];
 }
 
 let pin=LS.get('memo-pin','');
+// 구글 로그인(또는 연결 코드)으로 받은 기기별 세션. 요청마다 함께 보냄
+let sess=LS.get('memo-sess',''),me=LS.get('memo-email','');
+const cred=()=>pin+'|'+sess; // 요청 당시의 인증 정보 (늦게 도착한 응답이 지금 인증과 다르면 무시)
 const mockPhotos=new Map();
 let items=new Map(),ver=0,pending=LS.get('memo-pending',[]),inflight=false,inflightBatch=[],editing=null,dragging=null;
 // 빠른 시작: 마지막으로 받은 서버 데이터를 기기에 보관 → 앱을 열면 바로 표시하고, 서버 응답이 오면 교체
@@ -397,26 +427,75 @@ function delMany(ids){const snap=ids.map(id=>items.get(id)).filter(Boolean);if(!
   clearTimeout(undoTimer);undoTimer=setTimeout(()=>{t.style.display='none';undoBuf=null},6000)}
 $('toast-undo').onclick=()=>{if(!undoBuf)return;send(undoBuf.map(x=>({op:'put',item:Object.assign({},x)})));undoBuf=null;$('toast').style.display='none';flash('되돌렸어요')};
 function flush(){
-  if(inflight||!pending.length||pinOpen())return;const usedPin=pin;
+  if(inflight||!pending.length||pinOpen())return;const usedPin=cred();
   inflight=true;const batch=pending.splice(0);inflightBatch=batch;saveQ();flash('저장 중…');
   call('apply',pin,batch).then(r=>{inflight=false;inflightBatch=[];saveQ();ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash('저장됨');safeRender();flush()})
   .catch(e=>{inflight=false;inflightBatch=[];pending=batch.concat(pending);saveQ();handleErr(e,usedPin);if(navigator.onLine===false)flash('오프라인 — 연결되면 자동 저장');setTimeout(flush,3000)});
 }
 // usedPin: 그 요청을 보낼 때 쓴 PIN. PIN을 넣기 전에 보낸 요청의 'PIN 틀림' 응답이 늦게 도착해도 무시
-function handleErr(e,usedPin){if(String(e&&e.message||e).indexOf('PIN')>=0){if(usedPin!==pin)return;askPin()}else flash('연결 실패, 다시 시도 중…')}
+// 서버 오류 'AUTH' = 로그인 필요, 'AUTH:PIN'/'PIN' = PIN으로도 가능, 'LOCKED' = 실패가 많아 10분 잠금
+function handleErr(e,usedPin){const m=String(e&&e.message||e);
+  if(/AUTH|PIN/.test(m)){if(usedPin!==cred())return;askPin(m)}
+  else if(m.indexOf('LOCKED')>=0)flash('시도가 너무 많아 10분간 잠겼어요');
+  else flash('연결 실패, 다시 시도 중…')}
 const pinOpen=()=>$('pin').style.display==='grid';
 let pollBusy=false;
 function poll(){
   if(inflight||pending.length||document.hidden||pinOpen()||pollBusy)return; // PIN 창이 떠 있거나 이전 조회가 아직 진행 중이면 건너뜀
-  const usedPin=pin;pollBusy=true;
-  call('getAll',pin,ver).then(r=>{pollBusy=false;if(usedPin!==pin)return;if(r.unchanged){onLoaded();flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
+  const usedPin=cred();pollBusy=true;
+  call('getAll',pin,ver).then(r=>{pollBusy=false;if(usedPin!==cred())return;if(r.unchanged){onLoaded();flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');return}
     ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash(GAS?'동기화됨':'미리보기 모드 (이 브라우저에만 저장)');safeRender()}).catch(e=>{pollBusy=false;handleErr(e,usedPin)});
 }
-function askPin(){if($('pin').style.display==='grid')return;$('pin').style.display='grid';$('pin-in').value='';$('pin-in').focus()}
+const AUTH_MSG={NOT_ALLOWED:'허용되지 않은 구글 계정이에요. 등록된 계정으로 로그인해 주세요.',LOGIN_FAILED:'구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.',
+  NO_CLIENT_ID:'구글 로그인이 아직 설정되지 않았어요.',BAD_CODE:'코드가 맞지 않거나 만료됐어요. 새 코드를 받아 주세요.',LOCKED:'시도가 너무 많아요. 10분 뒤 다시 해 주세요.'};
+const authMsg=e=>{const m=String(e&&e.message||e);for(const k in AUTH_MSG)if(m.indexOf(k)>=0)return AUTH_MSG[k];return '연결 실패. 잠시 후 다시 시도해 주세요.'};
+function devName(){const u=navigator.userAgent,os=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'기기';
+  return os+' '+((matchMedia('(display-mode: standalone)').matches||navigator.standalone)?'홈 화면 앱':'브라우저')}
+// 로그인 화면: 구글 로그인(서버에 클라이언트 ID가 있을 때) + 연결 코드 + PIN(서버가 허용할 때)
+function askPin(m){if(pinOpen())return;m=m||'AUTH:PIN';
+  $('pin').style.display='grid';$('a-msg').textContent='';$('pin-in').value='';$('acct-menu').hidden=true;
+  // PIN 칸은 구글 로그인이 없을 때만 자동 포커스 (폰 키보드가 구글 버튼을 가리지 않도록)
+  const showPin=(v,focus)=>{$('f-pin').hidden=!v;if(v&&focus)$('pin-in').focus()};
+  showPin(/PIN/.test(m),false);
+  call('config','').then(c=>{$('pair-box').hidden=!c.clientId;showPin(!!c.pin,!c.clientId);if(c.clientId)initGis(c.clientId)})
+    .catch(()=>{$('g-box').hidden=true;$('pair-box').hidden=true;showPin(true,true)})} // 예전 서버: PIN만
+let gisCid='';
+function initGis(cid){gisCid=cid;$('g-box').hidden=false;
+  const draw=()=>{google.accounts.id.initialize({client_id:cid,callback:r=>googleLogin(r.credential),ux_mode:'popup',auto_select:false,cancel_on_tap_outside:true});
+    google.accounts.id.renderButton($('g-btn'),{theme:'outline',size:'large',shape:'pill',text:'signin_with',locale:'ko',width:280})};
+  if(window.google&&google.accounts&&google.accounts.id)return draw();
+  if(document.getElementById('gis-js'))return;
+  const sc=document.createElement('script');sc.id='gis-js';sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+  sc.onload=draw;sc.onerror=()=>{$('a-msg').textContent='구글 로그인 버튼을 불러오지 못했어요. 연결을 확인해 주세요.'};document.head.appendChild(sc)}
+function googleLogin(idToken){$('a-msg').textContent='';$('a-msg').style.color='var(--mut)';$('a-msg').textContent='확인 중…';
+  call('login','',{idToken:idToken,device:devName()}).then(authOk).catch(e=>{$('a-msg').style.color='';$('a-msg').textContent=authMsg(e)})}
+function authOk(r){sess=r.sess;me=r.email||'';LS.set('memo-sess',sess);LS.set('memo-email',me);
+  $('a-msg').style.color='';$('pin').style.display='none';document.activeElement&&document.activeElement.blur();
+  renderAcct();pollBusy=false;ver=0;poll();flush();checkApi();flash('로그인됨')}
+$('f-pair').onsubmit=e=>{e.preventDefault();const v=$('pair-in').value.replace(/\D/g,'');if(v.length!==6){$('a-msg').textContent='6자리 코드를 입력해 주세요.';return}
+  $('a-msg').textContent='';call('pairUse','',{code:v,device:devName()}).then(authOk).catch(e=>{$('a-msg').textContent=authMsg(e)})};
+// 계정 메뉴 (헤더 오른쪽)
+function renderAcct(){const b=$('acct');b.hidden=!API_URL||(!sess&&!pin);b.textContent=sess?(me.split('@')[0]||'계정'):'PIN 접속';
+  $('acct-who').textContent=sess?me+' 로 로그인됨 ('+devName()+')':'PIN으로 접속 중 — 구글 로그인으로 바꾸려면 로그아웃 후 다시 들어오세요';
+  $('acct-pair').hidden=!sess}
+$('acct').onclick=e=>{e.stopPropagation();const m=$('acct-menu');m.hidden=!m.hidden;$('acct-codebox').hidden=true;renderAcct()};
+document.addEventListener('click',e=>{const m=$('acct-menu');if(!m.hidden&&!m.contains(e.target)&&e.target.id!=='acct')m.hidden=true});
+let codeTimer=null;
+$('acct-pair').onclick=()=>{$('acct-codebox').hidden=false;$('acct-code').textContent='······';$('acct-codehint').textContent='코드 만드는 중…';
+  call('pairCreate','').then(r=>{$('acct-code').textContent=r.code;let left=r.expiresIn||300;clearInterval(codeTimer);
+    const tick=()=>{$('acct-codehint').textContent=left>0?'다른 기기의 로그인 화면에서 「연결 코드로 들어가기」에 입력하세요. '+Math.floor(left/60)+':'+pad(left%60)+' 남음':'만료됐어요. 다시 만들어 주세요.';if(left--<=0)clearInterval(codeTimer)};tick();codeTimer=setInterval(tick,1000)})
+  .catch(e=>{$('acct-codehint').textContent=authMsg(e)})};
+$('acct-out').onclick=()=>{const b=$('acct-out');
+  if(pending.length&&!b.dataset.armed){b.dataset.armed='1';b.textContent='저장 안 된 변경이 있어요. 한 번 더 누르면 로그아웃';setTimeout(()=>{delete b.dataset.armed;b.textContent='로그아웃'},4000);return}
+  delete b.dataset.armed;b.textContent='로그아웃';
+  call('logout','').catch(()=>{});
+  // 이 기기의 로그인 정보와 데이터 사본 삭제
+  sess='';me='';pin='';pending=[];['memo-sess','memo-email','memo-pin','memo-cache','memo-api','memo-pending'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
+  items=new Map();ver=0;$('acct-menu').hidden=true;render();renderAcct();askPin('AUTH:PIN')};
 // PIN 확인: 서버에 실제로 조회해보고 맞으면 저장(이 기기에서 다음부터는 묻지 않음)
 let pinTry=0,pinTimer=null;
 function tryPin(v,explicit){if(!v)return;const my=++pinTry;$('pin-msg').textContent='확인 중…';
-  call('getAll',v,0).then(r=>{if(my!==pinTry)return;pin=v;LS.set('memo-pin',pin);$('pin').style.display='none';$('pin-in').blur();
+  call('getAll',v,0).then(r=>{if(my!==pinTry)return;pin=v;LS.set('memo-pin',pin);$('pin').style.display='none';$('pin-in').blur();renderAcct();
     ver=r.ver;items=new Map(r.items.map(x=>[x.id,x]));saveCache(r);onLoaded();applyLocal(pending);flash('동기화됨');render();flush()})
   .catch(e=>{if(my!==pinTry)return;$('pin-msg').textContent=String(e&&e.message||e).indexOf('PIN')>=0?(explicit?'PIN이 맞지 않아요. 다시 입력해 주세요.':'PIN을 다 입력하면 자동으로 들어가요.'):'연결 실패. 잠시 후 다시 시도해 주세요.'})}
 $('f-pin').onsubmit=e=>{e.preventDefault();clearTimeout(pinTimer);tryPin($('pin-in').value.trim(),true)};
@@ -827,7 +906,7 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-applyLocal(pending);setFunDate('');setTab(LS.get('memo-tab','todo'));render();if(cached)flash('동기화 중…');
+applyLocal(pending);setFunDate('');setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
 if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
 addEventListener('online',flush);
 // 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
