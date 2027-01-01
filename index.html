@@ -90,6 +90,7 @@ h2.sub{font-size:14px;color:var(--mut);margin:22px 4px 4px;font-weight:600}
 /* 식단: 주간 / 먹은 메뉴 전환 */
 .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
 .seg button{flex:1;border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;color:var(--mut);font-size:15px}
+.seg button b{font-weight:700;font-size:13px;color:var(--g);margin-left:2px}
 .seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .hctl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .hctl input{flex:1 1 160px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;font-size:16px;background:var(--bg)}
@@ -107,8 +108,6 @@ li.hm{border-bottom:1px solid var(--line);padding:8px 2px}
 /* 장보기: 지금 / 나중에 */
 .mv{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:999px;min-height:32px;padding:0 10px;font-size:12px;font-weight:700;white-space:nowrap}
 .mv.mvnow{border-color:var(--g);color:var(--g)}
-.shead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:800;margin:18px 4px 2px;color:var(--g)}
-.shead small{font-size:13px;font-weight:600;color:var(--mut)}
 #l-shop-later .tx{color:var(--mut)}
 .dp.on{border-color:var(--g);color:var(--g);font-weight:700}
 .sdt{flex:none;font-size:12px;color:var(--g);font-weight:700;white-space:nowrap}
@@ -308,20 +307,24 @@ li.xr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px
   </section>
 
   <section id="p-shop" hidden>
+    <div class="seg" role="tablist"><button type="button" data-sv="now" class="on">지금 살 것 <b id="sv-now"></b></button><button type="button" data-sv="later">나중에 <b id="sv-later"></b></button></div>
     <form class="add" id="f-shop" autocomplete="off">
-      <input id="shop-text" class="grow" placeholder="살 것 (예: 우유)" autocomplete="off">
+      <input id="shop-text" class="grow" placeholder="지금 살 것 (예: 우유)" autocomplete="off">
       <input id="shop-qty" class="qty" placeholder="수량" inputmode="text" autocomplete="off" aria-label="수량">
       <button class="btn">추가</button>
-      <div class="row" style="flex:1 1 100%">
-        <button type="button" class="qd on" data-sw="now">지금 살 것</button>
-        <button type="button" class="qd" data-sw="later">나중에</button>
-        <label class="dp"><span id="shop-date-t">날짜 정하기</span><input type="date" id="shop-date" aria-label="살 날짜"></label>
+      <div class="row" id="shop-daterow" style="flex:1 1 100%" hidden>
+        <label class="dp"><span id="shop-date-t">날짜 정하기 (선택)</span><input type="date" id="shop-date" aria-label="살 날짜"></label>
+        <span class="hint" style="align-self:center">날짜를 정하면 그날 '지금 살 것'으로 옮겨져요</span>
       </div>
     </form>
-    <div class="shead"><span>지금 살 것</span><small id="shop-sum"></small></div>
-    <ul id="l-shop"></ul>
-    <div class="bar"><span></span><button class="ghost" data-clear="shop">산 것 지우기</button></div>
-    <div id="shop-later-box" hidden><div class="shead"><span>나중에 살 것</span><small id="shop-later-n"></small></div><ul id="l-shop-later"></ul></div>
+    <div id="sv-now-box">
+      <div class="bar"><span id="shop-sum"></span><button class="ghost" data-clear="shop">산 것 지우기</button></div>
+      <ul id="l-shop"></ul>
+    </div>
+    <div id="sv-later-box" hidden>
+      <div class="bar"><span>미리 적어두는 목록이에요. 살 때가 되면 「지금」을 누르세요.</span></div>
+      <ul id="l-shop-later"></ul>
+    </div>
   </section>
 
   <section id="p-exp" hidden>
@@ -583,10 +586,11 @@ function render(){
   const cbx=x=>'<input type="checkbox"'+(x.done?' checked':'')+' aria-label="샀음">';
   $('l-shop').innerHTML=sNow.length?sNow.map(x=>itemLi(x,{left:cbx(x),right:qtyEl(x)+(x.done?'':'<button class="mv" data-move="later" aria-label="나중에 살 것으로">나중</button>')})).join(''):'<li class="empty">지금 살 것이 없어요</li>';
   $('l-shop-later').innerHTML=sLater.map(x=>itemLi(x,{left:cbx(x),right:(x.date!=='later'?'<span class="sdt">'+mdot(x.date)+'부터</span>':'')+qtyEl(x)+'<button class="mv mvnow" data-move="now" aria-label="지금 살 것으로">지금</button>'})).join('');
-  $('shop-later-box').hidden=!sLater.length;$('shop-later-n').textContent=sLater.length+'개';
+  if(!sLater.length)$('l-shop-later').innerHTML='<li class="empty">나중에 살 것이 없어요</li>';
+  $('sv-later').textContent=sLater.length||'';
   const need=sNow.filter(x=>!x.done).length;
   $('shop-sum').textContent=need+'개'+(sNow.length-need?' · 산 것 '+(sNow.length-need)+'개':'');
-  $('c-shop').textContent=need||'';
+  $('c-shop').textContent=need||'';$('sv-now').textContent=need||'';
 
   // 먹고 싶은 메뉴 (칩) + 마지막으로 먹은 날
   const t=today(),last={};list('meal').forEach(x=>{const k=x.text.trim();if(x.date<=t&&(!last[k]||x.date>last[k]))last[k]=x.date});
@@ -676,17 +680,19 @@ $('f-todo').onsubmit=e=>{e.preventDefault();const v=$('todo-text').value.trim();
   const o=openTodos(),top=$('todo-pos').value==='top';
   put({id:newId(),tab:'todo',text:v,done:false,at:Date.now(),ord:o.length?(top?o[0].ord-1:o[o.length-1].ord+1):0});
   $('todo-text').value='';$('todo-text').focus()};
-let shopWhen=''; // '' 지금 / 'later' / 날짜
-function setShopWhen(v){shopWhen=v||'';const isD=shopWhen&&shopWhen!=='later';
-  document.querySelectorAll('[data-sw]').forEach(b=>b.classList.toggle('on',b.dataset.sw===(isD?'':shopWhen||'now')));
-  $('shop-date').value=isD?shopWhen:'';$('shop-date-t').textContent=isD?yy(shopWhen)+'부터':'날짜 정하기';
-  $('shop-date-t').parentNode.classList.toggle('on',!!isD)}
-document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>setShopWhen(b.dataset.sw==='later'?'later':''));
-$('shop-date').addEventListener('change',e=>setShopWhen(e.target.value&&e.target.value>today()?e.target.value:''));
+// 장보기 탭: 지금 살 것 / 나중에. 보고 있는 탭에 추가됨. 나중에 탭에서만 날짜 선택 가능
+let shopView=LS.get('memo-shopview','now'),shopDate='';
+function setShopView(v){shopView=v==='later'?'later':'now';LS.set('memo-shopview',shopView);
+  document.querySelectorAll('[data-sv]').forEach(b=>b.classList.toggle('on',b.dataset.sv===shopView));
+  $('sv-now-box').hidden=shopView!=='now';$('sv-later-box').hidden=shopView!=='later';$('shop-daterow').hidden=shopView!=='later';
+  $('shop-text').placeholder=shopView==='later'?'나중에 살 것 (예: 설 선물)':'지금 살 것 (예: 우유)';setShopDate('')}
+function setShopDate(v){shopDate=v&&v>today()?v:'';$('shop-date').value=shopDate;
+  $('shop-date-t').textContent=shopDate?yy(shopDate)+'부터 지금 살 것으로':'날짜 정하기 (선택)';$('shop-date-t').parentNode.classList.toggle('on',!!shopDate)}
+document.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>setShopView(b.dataset.sv));
+$('shop-date').addEventListener('change',e=>setShopDate(e.target.value));
 $('f-shop').onsubmit=e=>{e.preventDefault();const v=$('shop-text').value.trim();if(!v)return;
-  put({id:newId(),tab:'shop',text:v,qty:$('shop-qty').value.trim(),date:shopWhen,done:false,at:Date.now()});
-  if(shopWhen)flash('「'+v+'」 나중에 살 것에 추가');
-  setShopWhen('');$('shop-text').value='';$('shop-qty').value='';$('shop-text').focus()}; // 다음 항목은 다시 '지금'으로 (모르고 나중에 넣는 일 방지)
+  put({id:newId(),tab:'shop',text:v,qty:$('shop-qty').value.trim(),date:shopView==='later'?(shopDate||'later'):'',done:false,at:Date.now()});
+  setShopDate('');$('shop-text').value='';$('shop-qty').value='';$('shop-text').focus()};
 
 document.querySelectorAll('[data-clear]').forEach(b=>{const label=b.textContent;b.onclick=()=>{
   const done=list(b.dataset.clear).filter(x=>x.done);if(!done.length)return;
@@ -988,7 +994,7 @@ document.addEventListener('click',e=>{
   if(t.matches('input[type=checkbox]'))return put({id:id,done:t.checked,at:x.tab==='todo'?Date.now():x.at});
   if(t.matches('.up')||t.matches('.dn')){const i=openTodos().findIndex(o=>o.id===id);return moveTodo(id,t.matches('.up')?i-1:i+1)}
   if(t.matches('.qt')){editing='q:'+id;return render()}
-  if(t.matches('[data-move]'))return put({id:id,date:t.dataset.move==='now'?'':'later'});
+  if(t.matches('[data-move]')){put({id:id,date:t.dataset.move==='now'?'':'later'});return flash('「'+x.text+'」 '+(t.dataset.move==='now'?'지금 살 것으로':'나중에로')+' 옮김')}
   if(t.matches('.tx')){editing=id;render()}
 });
 document.addEventListener('change',e=>{if(e.target.matches('li[data-id] .whn'))put({id:e.target.closest('li').dataset.id,meal:e.target.value});
@@ -1006,7 +1012,7 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-applyLocal(pending);setFunDate('');setMealView(mealView);setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
+applyLocal(pending);setFunDate('');setMealView(mealView);setShopView(shopView);setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
 if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
 addEventListener('online',flush);
 // 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
