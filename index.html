@@ -562,7 +562,13 @@ const TABS=['todo','meal','shop','exp','fun'];
 function setTab(t){if(TABS.indexOf(t)<0)t='todo';tab=t;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===t)));
   TABS.forEach(k=>$('p-'+k).hidden=k!==t);LS.set('memo-tab',t);renderDock();document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.t===t)b.classList.remove('nw')})}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{setTab(b.dataset.t);if(b.dataset.t==='meal')focusToday()});
+// 식단: 이번 주로 돌아가서 오늘 카드를 상단 바 바로 아래로 스크롤
+function focusToday(){if(mealView!=='week')return;
+  const w=weekStart(today());if(week!==w){week=w;render()}
+  requestAnimationFrame(()=>{const el=document.querySelector('#l-meal .day.today');if(!el)return;
+    const top=el.getBoundingClientRect().top+scrollY-document.querySelector('header').offsetHeight-8;
+    scrollTo({top:Math.max(0,top),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})})}
 
 const list=t=>[...items.values()].filter(x=>x.tab===t);
 
@@ -779,7 +785,7 @@ function renderHist(){if(mealView!=='hist')return;
     (histOpen.has(r.name)?'<div class="hd">'+r.dates.slice(0,20).map(d=>'<span>'+yy(d)+'</span>').join('')+(r.dates.length>20?'<span>외 '+(r.dates.length-20)+'번</span>':'')+'</div>'+
       (wish.has(r.name)?'<span class="inw">먹고 싶은 메뉴에 있어요</span>':'<button type="button" class="mini addw">+ 먹고 싶은 메뉴에 추가</button>'):'')+'</li>').join('')
     :'<p class="empty">'+(q?'검색 결과가 없어요':'아직 먹은 메뉴 기록이 없어요. 주간 식단에 메뉴를 넣으면 여기에 쌓여요.')+'</p>'}
-document.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{setMealView(b.dataset.mv);render()});
+document.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{setMealView(b.dataset.mv);render();if(b.dataset.mv==='week')focusToday()});
 $('h-q').addEventListener('input',renderHist);
 $('h-sort').addEventListener('change',()=>{LS.set('memo-hsort',$('h-sort').value);renderHist()});
 $('h-sort').value=LS.get('memo-hsort','recent');
@@ -1024,7 +1030,7 @@ document.addEventListener('focusout',e=>{
   editing=null;if(x&&v&&v!==x.text)put({id:id,text:v});else render()});
 
 /* ---------- 시작 ---------- */
-applyLocal(pending);setFunDate('');setMealView(mealView);setShopView(shopView);setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');
+applyLocal(pending);setFunDate('');setMealView(mealView);setShopView(shopView);setTab(LS.get('memo-tab','todo'));render();renderAcct();if(cached)flash('동기화 중…');if(tab==='meal')focusToday();
 if(pending.length)flush();else poll();setInterval(()=>{if(pending.length&&!inflight)flush();else poll()},4000);
 addEventListener('online',flush);
 // 화면을 떠날 때 '본 시각' 갱신 → 다음 방문에선 그 뒤에 생긴 것만 NEW
